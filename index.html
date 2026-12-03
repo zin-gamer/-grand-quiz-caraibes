@@ -1,0 +1,144 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le Grand Quiz des Caraïbes</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#071827;color:#fff;font-family:Arial,sans-serif}
+main{max-width:520px;margin:30px auto;padding:25px;background:#10283d;border:1px solid #29445d;border-radius:22px}
+h1{text-align:center;color:#ffd166}
+p{color:#b9c9d6}
+input,button{width:100%;padding:16px;margin:8px 0;border-radius:12px;font-size:16px}
+input{background:#071827;border:1px solid #36536b;color:white}
+button{border:0;background:#ffd166;color:#142536;font-weight:bold}
+.secondary{background:#20c5bd}
+.hidden{display:none}
+#message{padding:12px;background:#071827;border-radius:10px;overflow-wrap:anywhere}
+.balance{font-size:38px;color:#ffd166;text-align:center;font-weight:bold}
+</style>
+</head>
+<body>
+<main>
+<h1>LE GRAND QUIZ DES CARAÏBES</h1>
+<p style="text-align:center">Ton espace joueur</p>
+
+<section id="auth">
+<div id="signup">
+<h2>Créer un compte</h2>
+<input id="pseudo" placeholder="Nom de joueur">
+<input id="email" type="email" placeholder="Adresse e-mail">
+<input id="password" type="password" placeholder="Mot de passe (8 caractères minimum)">
+<button onclick="createAccount()">Créer mon compte</button>
+</div>
+
+<div id="login">
+<h2>Se connecter</h2>
+<input id="loginEmail" type="email" placeholder="Adresse e-mail">
+<input id="loginPassword" type="password" placeholder="Mot de passe">
+<button class="secondary" onclick="login()">Connexion</button>
+</div>
+</section>
+
+<section id="player" class="hidden">
+<h2>Bienvenue <span id="playerName"></span> !</h2>
+<p>Ton portefeuille de Pièces Caraïbes</p>
+<div class="balance"><span id="balance">0</span> 🪙</div>
+<p>Ton solde est conservé dans ton compte.</p>
+<button onclick="refreshWallet()">Actualiser mon solde</button>
+<button class="secondary" onclick="logout()">Déconnexion</button>
+</section>
+
+<p id="message">Connexion sécurisée en préparation.</p>
+</main>
+
+<script>
+const SUPABASE_URL = "https://jcelfclrlsbcebllsxkc.supabase.co";
+const SUPABASE_KEY = "sb_publishable_ulLmCTfGf1ZMMMFyCnsZwg_7hueVh-f";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+function message(text){
+ document.getElementById("message").textContent=text;
+}
+
+async function createAccount(){
+ const pseudo=document.getElementById("pseudo").value.trim();
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+
+ if(!pseudo || !email || password.length<8){
+  message("Renseigne ton pseudo, ton e-mail et un mot de passe de 8 caractères minimum.");
+  return;
+ }
+
+ message("Création du compte...");
+ const {data,error}=await db.auth.signUp({
+  email,password,
+  options:{data:{username:pseudo}}
+ });
+
+ if(error){message(error.message);return;}
+
+ if(data.session){
+  await showPlayer(data.user);
+ }else{
+  message("Compte créé. Vérifie ta boîte e-mail pour confirmer ton inscription, puis connecte-toi.");
+ }
+}
+
+async function login(){
+ const email=document.getElementById("loginEmail").value.trim();
+ const password=document.getElementById("loginPassword").value;
+
+ message("Connexion...");
+ const {data,error}=await db.auth.signInWithPassword({email,password});
+
+ if(error){message(error.message);return;}
+ await showPlayer(data.user);
+}
+
+async function showPlayer(user){
+ document.getElementById("auth").classList.add("hidden");
+ document.getElementById("player").classList.remove("hidden");
+ document.getElementById("playerName").textContent=
+  user.user_metadata?.username || "Joueur";
+ await refreshWallet();
+}
+
+async function refreshWallet(){
+ const {data:{user}}=await db.auth.getUser();
+ if(!user)return;
+
+ const {data,error}=await db
+  .from("wallets")
+  .select("balance")
+  .eq("owner_user_id",user.id)
+  .maybeSingle();
+
+ if(error){
+  message("Compte connecté, mais lecture du portefeuille impossible : "+error.message);
+  return;
+ }
+
+ document.getElementById("balance").textContent=data?.balance ?? 0;
+ message("Ton espace joueur est connecté.");
+}
+
+async function logout(){
+ await db.auth.signOut();
+ document.getElementById("player").classList.add("hidden");
+ document.getElementById("auth").classList.remove("hidden");
+ message("Tu es déconnecté.");
+}
+
+db.auth.getSession().then(({data})=>{
+ if(data.session)showPlayer(data.session.user);
+});
+</script>
+</body>
+</html>
+#
