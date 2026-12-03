@@ -39,7 +39,8 @@ button{border:0;background:#ffd166;color:#142536;font-weight:bold}
 <h2>Se connecter</h2>
 <input id="loginEmail" type="email" placeholder="Adresse e-mail">
 <input id="loginPassword" type="password" placeholder="Mot de passe">
-<button class="secondary" onclick="login()">Connexion</button>
+<button class="secondary" onclick="login()">Connexion</button><p><a href="#" onclick="sendPasswordReset();return false;" style="color:#ffd166;">Mot de passe oublié ?</a></p>
+
 </div>
 </section>
 
@@ -90,6 +91,22 @@ async function createAccount(){
  }
 }
 
+          async function sendPasswordReset(){
+ const email=document.getElementById("loginEmail").value.trim();
+ if(!email){
+  message("Entre ton adresse e-mail avant de demander la récupération.");
+  return;
+ }
+ message("Envoi du lien de récupération...");
+ const {error}=await db.auth.resetPasswordForEmail(email,{
+  redirectTo:"https://zin-gamer.github.io/-grand-quiz-caraibes/"
+ });
+ if(error){
+  message(error.message);
+  return;
+ }
+ message("Un lien de récupération a été envoyé à ton adresse e-mail.");
+}
 async function login(){
  const email=document.getElementById("loginEmail").value.trim();
  const password=document.getElementById("loginPassword").value;
