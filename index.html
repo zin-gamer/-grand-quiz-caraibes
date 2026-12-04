@@ -1,4 +1,4 @@
-
+  
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -19,6 +19,7 @@ button{border:0;background:#ffd166;color:#142536;font-weight:bold}
 .hidden{display:none}
 #message{padding:12px;background:#071827;border-radius:10px;overflow-wrap:anywhere}
 .balance{font-size:38px;color:#ffd166;text-align:center;font-weight:bold}
+a{color:#ffd166;display:block;margin:16px 0}
 </style>
 </head>
 <body>
@@ -39,8 +40,23 @@ button{border:0;background:#ffd166;color:#142536;font-weight:bold}
 <h2>Se connecter</h2>
 <input id="loginEmail" type="email" placeholder="Adresse e-mail">
 <input id="loginPassword" type="password" placeholder="Mot de passe">
-<button class="secondary" onclick="login()">Connexion</button><p><a href="#" onclick="sendPasswordReset();return false;" style="color:#ffd166;">Mot de passe oublié ?</a></p>
+<button class="secondary" onclick="login()">Connexion</button>
+<a href="#" onclick="showResetForm();return false;">Mot de passe oublié ?</a>
+</div>
 
+<div id="resetRequest" class="hidden">
+<h2>Récupérer mon mot de passe</h2>
+<p>Indique ton adresse e-mail pour recevoir un lien de récupération.</p>
+<input id="resetEmail" type="email" placeholder="Adresse e-mail">
+<button onclick="sendPasswordReset()">Envoyer le lien</button>
+<a href="#" onclick="showLogin();return false;">Retour à la connexion</a>
+</div>
+
+<div id="newPassword" class="hidden">
+<h2>Choisir un nouveau mot de passe</h2>
+<input id="newPass" type="password" placeholder="Nouveau mot de passe">
+<input id="confirmPass" type="password" placeholder="Confirmer le mot de passe">
+<button onclick="saveNewPassword()">Enregistrer le nouveau mot de passe</button>
 </div>
 </section>
 
@@ -53,17 +69,34 @@ button{border:0;background:#ffd166;color:#142536;font-weight:bold}
 <button class="secondary" onclick="logout()">Déconnexion</button>
 </section>
 
-<p id="message">Connexion sécurisée en préparation.</p>
+<p id="message">Connexion sécurisée.</p>
 </main>
 
 <script>
 const SUPABASE_URL = "https://jcelfclrlsbcebllsxkc.supabase.co";
 const SUPABASE_KEY = "sb_publishable_ulLmCTfGf1ZMMMFyCnsZwg_7hueVh-f";
+const SITE_URL = "https://zin-gamer.github.io/-grand-quiz-caraibes/";
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 function message(text){
  document.getElementById("message").textContent=text;
+}
+
+function showLogin(){
+ document.getElementById("signup").classList.remove("hidden");
+ document.getElementById("login").classList.remove("hidden");
+ document.getElementById("resetRequest").classList.add("hidden");
+ document.getElementById("newPassword").classList.add("hidden");
+}
+
+function showResetForm(){
+ document.getElementById("signup").classList.add("hidden");
+ document.getElementById("login").classList.add("hidden");
+ document.getElementById("resetRequest").classList.remove("hidden");
+ document.getElementById("newPassword").classList.add("hidden");
+ document.getElementById("resetEmail").value =
+ document.getElementById("loginEmail").value;
 }
 
 async function createAccount(){
@@ -79,7 +112,10 @@ async function createAccount(){
  message("Création du compte...");
  const {data,error}=await db.auth.signUp({
   email,password,
-  options:{data:{username:pseudo}}
+  options:{
+   data:{username:pseudo},
+   emailRedirectTo:SITE_URL
+  }
  });
 
  if(error){message(error.message);return;}
@@ -87,26 +123,10 @@ async function createAccount(){
  if(data.session){
   await showPlayer(data.user);
  }else{
-  message("Compte créé. Vérifie ta boîte e-mail pour confirmer ton inscription, puis connecte-toi.");
+  message("Compte créé. Vérifie ta boîte e-mail pour confirmer ton inscription.");
  }
 }
 
-          async function sendPasswordReset(){
- const email=document.getElementById("loginEmail").value.trim();
- if(!email){
-  message("Entre ton adresse e-mail avant de demander la récupération.");
-  return;
- }
- message("Envoi du lien de récupération...");
- const {error}=await db.auth.resetPasswordForEmail(email,{
-  redirectTo:"https://zin-gamer.github.io/-grand-quiz-caraibes/"
- });
- if(error){
-  message(error.message);
-  return;
- }
- message("Un lien de récupération a été envoyé à ton adresse e-mail.");
-}
 async function login(){
  const email=document.getElementById("loginEmail").value.trim();
  const password=document.getElementById("loginPassword").value;
@@ -116,6 +136,54 @@ async function login(){
 
  if(error){message(error.message);return;}
  await showPlayer(data.user);
+}
+
+async function sendPasswordReset(){
+ const email=document.getElementById("resetEmail").value.trim();
+
+ if(!email){
+  message("Entre ton adresse e-mail.");
+  return;
+ }
+
+ message("Envoi du lien de récupération...");
+ const {error}=await db.auth.resetPasswordForEmail(email,{
+  redirectTo:SITE_URL
+ });
+
+ if(error){
+  message("Erreur : "+error.message);
+  return;
+ }
+
+ message("Si cette adresse correspond à un compte, un e-mail de récupération va être envoyé. Vérifie aussi tes courriers indésirables.");
+}
+
+async function saveNewPassword(){
+ const password=document.getElementById("newPass").value;
+ const confirm=document.getElementById("confirmPass").value;
+
+ if(password.length<8){
+  message("Le mot de passe doit contenir au moins 8 caractères.");
+  return;
+ }
+
+ if(password!==confirm){
+  message("Les deux mots de passe ne correspondent pas.");
+  return;
+ }
+
+ message("Enregistrement du nouveau mot de passe...");
+ const {error}=await db.auth.updateUser({password});
+
+ if(error){
+  message("Erreur : "+error.message);
+  return;
+ }
+
+ await db.auth.signOut();
+ showLogin();
+ message("Mot de passe modifié. Tu peux maintenant te connecter.");
 }
 
 async function showPlayer(user){
@@ -149,8 +217,19 @@ async function logout(){
  await db.auth.signOut();
  document.getElementById("player").classList.add("hidden");
  document.getElementById("auth").classList.remove("hidden");
+ showLogin();
  message("Tu es déconnecté.");
 }
+
+db.auth.onAuthStateChange(async(event,session)=>{
+ if(event==="PASSWORD_RECOVERY"){
+  document.getElementById("signup").classList.add("hidden");
+  document.getElementById("login").classList.add("hidden");
+  document.getElementById("resetRequest").classList.add("hidden");
+  document.getElementById("newPassword").classList.remove("hidden");
+  message("Choisis ton nouveau mot de passe.");
+ }
+});
 
 db.auth.getSession().then(({data})=>{
  if(data.session)showPlayer(data.session.user);
@@ -158,4 +237,3 @@ db.auth.getSession().then(({data})=>{
 </script>
 </body>
 </html>
-#
