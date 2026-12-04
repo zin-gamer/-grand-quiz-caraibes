@@ -1,4 +1,4 @@
-  
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -8,67 +8,102 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:24px;background:#071827;color:#fff;font-family:Arial,sans-serif}
-main{max-width:520px;margin:30px auto;padding:25px;background:#10283d;border:1px solid #29445d;border-radius:22px}
+body{margin:0;padding:16px;background:#071827;color:#fff;font-family:Arial,sans-serif}
+main{max-width:760px;margin:20px auto;padding:22px;background:#10283d;border:1px solid #29445d;border-radius:22px}
 h1{text-align:center;color:#ffd166}
+h2{color:#ffd166}
 p{color:#b9c9d6}
-input,button{width:100%;padding:16px;margin:8px 0;border-radius:12px;font-size:16px}
+input,button{width:100%;padding:14px;margin:7px 0;border-radius:12px;font-size:16px}
 input{background:#071827;border:1px solid #36536b;color:white}
-button{border:0;background:#ffd166;color:#142536;font-weight:bold}
+button{border:0;background:#ffd166;color:#142536;font-weight:bold;cursor:pointer}
 .secondary{background:#20c5bd}
-.hidden{display:none}
+.dark{background:#29445d;color:white}
+.hidden{display:none!important}
 #message{padding:12px;background:#071827;border-radius:10px;overflow-wrap:anywhere}
 .balance{font-size:38px;color:#ffd166;text-align:center;font-weight:bold}
-a{color:#ffd166;display:block;margin:16px 0}
+.card{background:#071827;border:1px solid #36536b;border-radius:14px;padding:15px;margin:12px 0}
+.stat{font-size:28px;color:#ffd166;font-weight:bold}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+td,th{padding:10px;border-bottom:1px solid #36536b;text-align:left}
+.small{font-size:13px;color:#b9c9d6}
+.admin-title{color:#20c5bd}
 </style>
 </head>
 <body>
 <main>
 <h1>LE GRAND QUIZ DES CARAÏBES</h1>
-<p style="text-align:center">Ton espace joueur</p>
+<p style="text-align:center">Espace joueur et organisateur</p>
 
 <section id="auth">
-<div id="signup">
-<h2>Créer un compte</h2>
-<input id="pseudo" placeholder="Nom de joueur">
-<input id="email" type="email" placeholder="Adresse e-mail">
-<input id="password" type="password" placeholder="Mot de passe (8 caractères minimum)">
-<button onclick="createAccount()">Créer mon compte</button>
-</div>
+ <div id="signup">
+  <h2>Créer un compte</h2>
+  <input id="pseudo" placeholder="Nom de joueur">
+  <input id="email" type="email" placeholder="Adresse e-mail">
+  <input id="password" type="password" placeholder="Mot de passe (8 caractères minimum)">
+  <button onclick="createAccount()">Créer mon compte</button>
+ </div>
 
-<div id="login">
-<h2>Se connecter</h2>
-<input id="loginEmail" type="email" placeholder="Adresse e-mail">
-<input id="loginPassword" type="password" placeholder="Mot de passe">
-<button class="secondary" onclick="login()">Connexion</button>
-<a href="#" onclick="showResetForm();return false;">Mot de passe oublié ?</a>
-</div>
+ <div id="login">
+  <h2>Se connecter</h2>
+  <input id="loginEmail" type="email" placeholder="Adresse e-mail">
+  <input id="loginPassword" type="password" placeholder="Mot de passe">
+  <button class="secondary" onclick="login()">Connexion</button>
+  <button class="dark" onclick="showResetForm()">Mot de passe oublié ?</button>
+ </div>
 
-<div id="resetRequest" class="hidden">
-<h2>Récupérer mon mot de passe</h2>
-<p>Indique ton adresse e-mail pour recevoir un lien de récupération.</p>
-<input id="resetEmail" type="email" placeholder="Adresse e-mail">
-<button onclick="sendPasswordReset()">Envoyer le lien</button>
-<a href="#" onclick="showLogin();return false;">Retour à la connexion</a>
-</div>
+ <div id="resetRequest" class="hidden">
+  <h2>Récupérer mon mot de passe</h2>
+  <input id="resetEmail" type="email" placeholder="Adresse e-mail">
+  <button onclick="sendPasswordReset()">Envoyer le lien</button>
+  <button class="dark" onclick="showLogin()">Retour</button>
+ </div>
 
-<div id="newPassword" class="hidden">
-<h2>Choisir un nouveau mot de passe</h2>
-<input id="newPass" type="password" placeholder="Nouveau mot de passe">
-<input id="confirmPass" type="password" placeholder="Confirmer le mot de passe">
-<button onclick="saveNewPassword()">Enregistrer le nouveau mot de passe</button>
-</div>
+ <div id="newPassword" class="hidden">
+  <h2>Choisir un nouveau mot de passe</h2>
+  <input id="newPass" type="password" placeholder="Nouveau mot de passe">
+  <input id="confirmPass" type="password" placeholder="Confirmer le mot de passe">
+  <button onclick="saveNewPassword()">Enregistrer</button>
+ </div>
 </section>
 
 <section id="player" class="hidden">
-<h2>Bienvenue <span id="playerName"></span> !</h2>
-<p>Ton portefeuille de Pièces Caraïbes</p>
-<div class="balance"><span id="balance">0</span> 🪙</div>
-<p>Ton solde est conservé dans ton compte.</p>
-<button onclick="refreshWallet()">Actualiser mon solde</button>
-<button class="secondary" onclick="logout()">Déconnexion</button>
+ <h2>Bienvenue <span id="playerName"></span> !</h2>
+ <p>Ton portefeuille de Pièces Caraïbes</p>
+ <div class="balance"><span id="balance">0</span> 🪙</div>
+ <p>Ton solde est conservé dans ton compte.</p>
+ <button onclick="refreshWallet()">Actualiser mon solde</button>
 </section>
 
+<section id="admin" class="hidden">
+ <h2 class="admin-title">TABLEAU DE BORD ORGANISATEUR</h2>
+ <p>Bienvenue dans ton espace de gestion du Grand Quiz des Caraïbes.</p>
+
+ <div class="card">
+  <h3>Vue d'ensemble</h3>
+  <p>Joueurs enregistrés</p>
+  <div class="stat" id="statPlayers">—</div>
+  <p>Questions enregistrées</p>
+  <div class="stat" id="statQuestions">—</div>
+  <p>Événements cadeaux enregistrés</p>
+  <div class="stat" id="statGifts">—</div>
+  <p>Transactions de portefeuille</p>
+  <div class="stat" id="statTransactions">—</div>
+  <button onclick="loadAdminData()">Actualiser le tableau de bord</button>
+ </div>
+
+ <div class="card">
+  <h3>Liste des joueurs</h3>
+  <button class="secondary" onclick="loadPlayers()">Actualiser les joueurs</button>
+  <div id="playersList" class="small">Chargement des joueurs...</div>
+ </div>
+
+ <div class="card">
+  <h3>Gestion du jeu</h3>
+  <p>La base de données contient les tables du jeu. Les fonctions de création et de modification seront ajoutées après vérification des colonnes et des autorisations.</p>
+ </div>
+</section>
+
+<button id="logoutButton" class="secondary hidden" onclick="logout()">Déconnexion</button>
 <p id="message">Connexion sécurisée.</p>
 </main>
 
@@ -79,24 +114,29 @@ const SITE_URL = "https://zin-gamer.github.io/-grand-quiz-caraibes/";
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+let currentUser = null;
+
 function message(text){
- document.getElementById("message").textContent=text;
+ document.getElementById("message").textContent = text;
+}
+
+function hideAllForms(){
+ ["signup","login","resetRequest","newPassword"].forEach(id=>{
+  document.getElementById(id).classList.add("hidden");
+ });
 }
 
 function showLogin(){
+ hideAllForms();
  document.getElementById("signup").classList.remove("hidden");
  document.getElementById("login").classList.remove("hidden");
- document.getElementById("resetRequest").classList.add("hidden");
- document.getElementById("newPassword").classList.add("hidden");
 }
 
 function showResetForm(){
- document.getElementById("signup").classList.add("hidden");
- document.getElementById("login").classList.add("hidden");
+ hideAllForms();
  document.getElementById("resetRequest").classList.remove("hidden");
- document.getElementById("newPassword").classList.add("hidden");
  document.getElementById("resetEmail").value =
- document.getElementById("loginEmail").value;
+  document.getElementById("loginEmail").value;
 }
 
 async function createAccount(){
@@ -140,23 +180,15 @@ async function login(){
 
 async function sendPasswordReset(){
  const email=document.getElementById("resetEmail").value.trim();
+ if(!email){message("Entre ton adresse e-mail.");return;}
 
- if(!email){
-  message("Entre ton adresse e-mail.");
-  return;
- }
-
- message("Envoi du lien de récupération...");
+ message("Envoi du lien...");
  const {error}=await db.auth.resetPasswordForEmail(email,{
   redirectTo:SITE_URL
  });
 
- if(error){
-  message("Erreur : "+error.message);
-  return;
- }
-
- message("Si cette adresse correspond à un compte, un e-mail de récupération va être envoyé. Vérifie aussi tes courriers indésirables.");
+ if(error){message("Erreur : "+error.message);return;}
+ message("Vérifie ta boîte e-mail et tes courriers indésirables.");
 }
 
 async function saveNewPassword(){
@@ -167,7 +199,6 @@ async function saveNewPassword(){
   message("Le mot de passe doit contenir au moins 8 caractères.");
   return;
  }
-
  if(password!==confirm){
   message("Les deux mots de passe ne correspondent pas.");
   return;
@@ -175,47 +206,139 @@ async function saveNewPassword(){
 
  message("Enregistrement du nouveau mot de passe...");
  const {error}=await db.auth.updateUser({password});
-
- if(error){
-  message("Erreur : "+error.message);
-  return;
- }
+ if(error){message("Erreur : "+error.message);return;}
 
  await db.auth.signOut();
  showLogin();
- message("Mot de passe modifié. Tu peux maintenant te connecter.");
+ message("Mot de passe modifié. Tu peux te connecter.");
 }
 
 async function showPlayer(user){
+ currentUser=user;
  document.getElementById("auth").classList.add("hidden");
  document.getElementById("player").classList.remove("hidden");
- document.getElementById("playerName").textContent=
+ document.getElementById("logoutButton").classList.remove("hidden");
+ document.getElementById("playerName").textContent =
   user.user_metadata?.username || "Joueur";
+
  await refreshWallet();
+ await checkAdmin();
 }
 
 async function refreshWallet(){
- const {data:{user}}=await db.auth.getUser();
- if(!user)return;
+ if(!currentUser)return;
 
  const {data,error}=await db
   .from("wallets")
   .select("balance")
-  .eq("owner_user_id",user.id)
+  .eq("owner_user_id",currentUser.id)
   .maybeSingle();
 
  if(error){
-  message("Compte connecté, mais lecture du portefeuille impossible : "+error.message);
+  message("Lecture du portefeuille impossible : "+error.message);
   return;
  }
 
  document.getElementById("balance").textContent=data?.balance ?? 0;
- message("Ton espace joueur est connecté.");
+}
+
+async function checkAdmin(){
+ const {data,error}=await db
+  .from("admin_users")
+  .select("user_id")
+  .eq("user_id",currentUser.id)
+  .maybeSingle();
+
+ if(error){
+  message("Espace joueur connecté. Vérification administrateur impossible : "+error.message);
+  return;
+ }
+
+ if(data){
+  document.getElementById("admin").classList.remove("hidden");
+  message("Connexion administrateur réussie.");
+  await loadAdminData();
+ }else{
+  message("Ton espace joueur est connecté.");
+ }
+}
+
+async function countRows(table,elementId){
+ const {count,error}=await db
+  .from(table)
+  .select("*",{count:"exact",head:true});
+
+ const el=document.getElementById(elementId);
+ if(error){
+  el.textContent="Indisponible";
+  el.title=error.message;
+ }else{
+  el.textContent=count ?? 0;
+ }
+}
+
+async function loadAdminData(){
+ if(!currentUser)return;
+
+ message("Actualisation du tableau de bord...");
+
+ await Promise.all([
+  countRows("players","statPlayers"),
+  countRows("questions","statQuestions"),
+  countRows("gift_events","statGifts"),
+  countRows("wallet_transactions","statTransactions")
+ ]);
+
+ await loadPlayers();
+ message("Tableau de bord actualisé.");
+}
+
+async function loadPlayers(){
+ const container=document.getElementById("playersList");
+ container.textContent="Chargement...";
+
+ const {data,error}=await db
+  .from("players")
+  .select("display_name,score,is_active")
+  .order("score",{ascending:false})
+  .limit(50);
+
+ if(error){
+  container.textContent="Impossible de charger les joueurs : "+error.message;
+  return;
+ }
+
+ if(!data || data.length===0){
+  container.textContent="Aucun joueur enregistré pour le moment.";
+  return;
+ }
+
+ let html="<table><thead><tr><th>Joueur</th><th>Score</th><th>Statut</th></tr></thead><tbody>";
+
+ data.forEach(player=>{
+  html+="<tr><td>"+escapeHTML(player.display_name || "Sans pseudo")+
+   "</td><td>"+Number(player.score || 0)+
+   "</td><td>"+(player.is_active ? "Actif" : "Inactif")+"</td></tr>";
+ });
+
+ html+="</tbody></table>";
+ container.innerHTML=html;
+}
+
+function escapeHTML(value){
+ return String(value).replace(/[&<>"']/g,char=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+ }[char]));
 }
 
 async function logout(){
  await db.auth.signOut();
- document.getElementById("player").classList.add("hidden");
+ currentUser=null;
+
+ ["player","admin","logoutButton"].forEach(id=>{
+  document.getElementById(id).classList.add("hidden");
+ });
+
  document.getElementById("auth").classList.remove("hidden");
  showLogin();
  message("Tu es déconnecté.");
@@ -223,16 +346,20 @@ async function logout(){
 
 db.auth.onAuthStateChange(async(event,session)=>{
  if(event==="PASSWORD_RECOVERY"){
-  document.getElementById("signup").classList.add("hidden");
-  document.getElementById("login").classList.add("hidden");
-  document.getElementById("resetRequest").classList.add("hidden");
+  document.getElementById("auth").classList.remove("hidden");
+  document.getElementById("player").classList.add("hidden");
+  document.getElementById("admin").classList.add("hidden");
+  document.getElementById("logoutButton").classList.add("hidden");
+  hideAllForms();
   document.getElementById("newPassword").classList.remove("hidden");
   message("Choisis ton nouveau mot de passe.");
  }
 });
 
 db.auth.getSession().then(({data})=>{
- if(data.session)showPlayer(data.session.user);
+ if(data.session){
+  showPlayer(data.session.user);
+ }
 });
 </script>
 </body>
