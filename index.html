@@ -92,6 +92,12 @@ td,th{padding:10px;border-bottom:1px solid #36536b;text-align:left}
  </div>
 
  <div class="card">
+  <h3>État de la partie</h3>
+  <div id="gameState" class="small">Chargement de la partie...</div>
+  <button class="secondary" onclick="loadGameState()">Actualiser l'état de la partie</button>
+ </div>
+
+ <div class="card">
   <h3>Liste des joueurs</h3>
   <button class="secondary" onclick="loadPlayers()">Actualiser les joueurs</button>
   <div id="playersList" class="small">Chargement des joueurs...</div>
@@ -286,11 +292,51 @@ async function loadAdminData(){
   countRows("players","statPlayers"),
   countRows("questions","statQuestions"),
   countRows("gift_events","statGifts"),
-  countRows("wallet_transactions","statTransactions")
+  countRows("wallet_transactions","statTransactions"),
+  loadGameState()
  ]);
 
  await loadPlayers();
  message("Tableau de bord actualisé.");
+}
+
+async function loadGameState(){
+ const container=document.getElementById("gameState");
+ container.textContent="Chargement...";
+
+ const {data,error}=await db
+  .from("games")
+  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
+  .order("name",{ascending:true})
+  .limit(10);
+
+ if(error){
+  container.textContent="Impossible de lire l'état de la partie : "+error.message;
+  return;
+ }
+
+ if(!data || data.length===0){
+  container.textContent="Aucune partie trouvée.";
+  return;
+ }
+
+ container.innerHTML=data.map(game=>{
+  const status=escapeHTML(game.status || "non défini");
+  const name=escapeHTML(game.name || "Partie sans nom");
+  const seconds=Number(game.seconds_remaining ?? 0);
+  const question=game.current_question_id
+   ? "Question sélectionnée"
+   : "Aucune question sélectionnée";
+  const answer=game.reveal_answer
+   ? "Réponse affichée"
+   : "Réponse masquée";
+
+  return "<div class='card'><strong>"+name+
+   "</strong><p>Statut : "+status+
+   "</p><p>Chronomètre : "+seconds+
+   " secondes</p><p>"+question+
+   "</p><p>"+answer+"</p></div>";
+ }).join("");
 }
 
 async function loadPlayers(){
