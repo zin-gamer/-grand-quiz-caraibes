@@ -527,21 +527,26 @@ function selectQuestion(q){
 }
 
 function updateQuestionButtons(){
- const isCurrentQuestion=!!(
-  selectedGame &&
-  selectedQuestion &&
-  String(selectedGame.current_question_id)===String(selectedQuestion.id)
- );
+ const gameId=selectedGame ? String(selectedGame.id ?? "absent") : "absent";
+ const currentId=selectedGame ? String(selectedGame.current_question_id ?? "absent") : "absent";
+ const selectedId=selectedQuestion ? String(selectedQuestion.id ?? "absent") : "absent";
 
- const alreadyRevealed=!!(selectedGame && selectedGame.reveal_answer);
+ const same=!!(selectedGame && selectedQuestion &&
+  currentId!=="absent" && selectedId!=="absent" && currentId===selectedId);
 
- document.getElementById("launchButton").disabled=
-  !selectedGame || !selectedQuestion;
+ const revealed=!!(selectedGame && selectedGame.reveal_answer);
 
- // Le bouton est actif uniquement après le lancement de cette question,
- // et tant que la réponse n'a pas déjà été révélée.
- document.getElementById("revealButton").disabled=
-  !isCurrentQuestion || alreadyRevealed;
+ document.getElementById("launchButton").disabled=!selectedGame || !selectedQuestion;
+ document.getElementById("revealButton").disabled=!same || revealed;
+
+ const diagnostic=document.getElementById("questionDiagnostic");
+ if(diagnostic){
+  diagnostic.textContent="Partie : "+gameId+
+   " | Question lancée : "+currentId+
+   " | Question choisie : "+selectedId+
+   " | Identifiants identiques : "+(same ? "OUI" : "NON")+
+   " | Réponse révélée : "+(revealed ? "OUI" : "NON");
+ }
 }
 
 async function launchQuestion(){
