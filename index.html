@@ -27,6 +27,10 @@ table{width:100%;border-collapse:collapse;margin-top:12px}
 td,th{padding:10px;border-bottom:1px solid #36536b;text-align:left}
 .small{font-size:13px;color:#b9c9d6}
 .admin-title{color:#20c5bd}
+.question-item{border-bottom:1px solid #36536b;padding:12px 0}
+.question-item:last-child{border-bottom:0}
+.question-item ol{padding-left:24px;color:#b9c9d6}
+.correct-answer{color:#20c5bd;font-weight:bold}
 </style>
 </head>
 <body>
@@ -101,6 +105,13 @@ td,th{padding:10px;border-bottom:1px solid #36536b;text-align:left}
   <h3>Liste des joueurs</h3>
   <button class="secondary" onclick="loadPlayers()">Actualiser les joueurs</button>
   <div id="playersList" class="small">Chargement des joueurs...</div>
+ </div>
+
+ <div class="card">
+  <h3>Banque de questions</h3>
+  <p>Questions déjà enregistrées dans la base de données.</p>
+  <button class="secondary" onclick="loadQuestions()">Actualiser les questions</button>
+  <div id="questionsList" class="small">Les questions apparaîtront ici.</div>
  </div>
 
  <div class="card">
@@ -297,6 +308,7 @@ async function loadAdminData(){
  ]);
 
  await loadPlayers();
+ await loadQuestions();
  message("Tableau de bord actualisé.");
 }
 
@@ -369,6 +381,67 @@ async function loadPlayers(){
 
  html+="</tbody></table>";
  container.innerHTML=html;
+}
+
+async function loadQuestions(){
+ const container=document.getElementById("questionsList");
+ container.textContent="Chargement des questions...";
+
+ const {data,error}=await db
+  .from("questions")
+  .select("category,difficulty,question_text,options,correct_option,points,explanation")
+  .order("created_at",{ascending:true})
+  .limit(200);
+
+ if(error){
+  container.textContent="Impossible de charger les questions : "+error.message;
+  return;
+ }
+
+ if(!data || data.length===0){
+  container.textContent="Aucune question enregistrée.";
+  return;
+ }
+
+ container.innerHTML=data.map((q,index)=>{
+  let choices=q.options;
+
+  if(typeof choices==="string"){
+   try{
+    choices=JSON.parse(choices);
+   }catch(e){
+    choices=[];
+   }
+  }
+
+  if(!Array.isArray(choices)){
+   choices=[];
+  }
+
+  const correct=Number(q.correct_option);
+
+  const options=choices.map((choice,i)=>{
+   const label=String.fromCharCode(65+i)+". "+escapeHTML(choice);
+
+   return "<li>"+label+
+    (i===correct ? " <span class='correct-answer'>✓ Bonne réponse</span>" : "")+
+    "</li>";
+  }).join("");
+
+  const explanation=q.explanation
+   ? "<p>Explication : "+escapeHTML(q.explanation)+"</p>"
+   : "";
+
+  return "<div class='question-item'>"+
+   "<strong>Question "+(index+1)+"</strong>"+
+   "<p>"+escapeHTML(q.category || "Sans catégorie")+
+   " · "+escapeHTML(q.difficulty || "Difficulté non précisée")+
+   " · "+Number(q.points || 0)+" points</p>"+
+   "<p>"+escapeHTML(q.question_text || "")+"</p>"+
+   "<ol>"+options+"</ol>"+
+   explanation+
+   "</div>";
+ }).join("");
 }
 
 function escapeHTML(value){
