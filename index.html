@@ -397,35 +397,46 @@ async function onGameSelected(){
 }
 
 async function loadGameState(){
+ const stateBox=document.getElementById("gameState");
+
  if(!selectedGame){
-  document.getElementById("gameState").textContent="Sélectionne une partie.";
+  stateBox.textContent="Sélectionne une partie.";
   updateQuestionButtons();
+  showMessage("Aucune partie sélectionnée.");
   return;
  }
 
- const {data,error}=await db.from("games")
-  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
-  .eq("id",selectedGame.id)
-  .single();
+ stateBox.textContent="Actualisation de l'état de la partie...";
 
- if(error){
-  document.getElementById("gameState").textContent="Erreur : "+error.message;
-  return;
+ try{
+  const {data,error}=await db.from("games")
+   .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
+   .eq("id",selectedGame.id)
+   .single();
+
+  if(error) throw error;
+  if(!data) throw new Error("La partie est introuvable.");
+
+  selectedGame=data;
+  questionIsRevealed=!!data.reveal_answer;
+  updateQuestionButtons();
+
+  stateBox.innerHTML=
+   "<p><strong>"+escapeHTML(data.name || "Partie")+"</strong></p>"+
+   "<p>Statut : "+escapeHTML(data.status || "non défini")+"</p>"+
+   "<p>Chronomètre : "+Number(data.seconds_remaining ?? 0)+" secondes</p>"+
+   "<p>"+(data.current_question_id ? "Une question est sélectionnée." : "Aucune question sélectionnée.")+"</p>"+
+   "<p>"+(data.reveal_answer ? "Réponse affichée" : "Réponse masquée")+"</p>";
+
+  showMessage("État de la partie actualisé.");
+ }catch(error){
+  stateBox.textContent="Erreur lors de l'actualisation : "+(error.message || String(error));
+  showMessage("Échec de l'actualisation : "+(error.message || String(error)));
  }
-
- selectedGame=data;
-
- // Synchronise l'état réel de la réponse avec la base Supabase.
- questionIsRevealed=!!data.reveal_answer;
- updateQuestionButtons();
-
- document.getElementById("gameState").innerHTML=
-  "<p><strong>"+escapeHTML(data.name || "Partie")+"</strong></p>"+
-  "<p>Statut : "+escapeHTML(data.status || "non défini")+"</p>"+
-  "<p>Chronomètre : "+Number(data.seconds_remaining ?? 0)+" secondes</p>"+
-  "<p>"+(data.current_question_id ? "Une question est sélectionnée." : "Aucune question sélectionnée.")+"</p>"+
-  "<p>"+(data.reveal_answer ? "Réponse affichée" : "Réponse masquée")+"</p>";
 }
+
+
+
 
 async function loadQuestions(){
  const container=document.getElementById("questionsList");
