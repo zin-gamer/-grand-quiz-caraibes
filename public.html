@@ -1,0 +1,316 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grand Quiz des Caraïbes - Spectateurs</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#071827;color:#fff;font-family:Arial,sans-serif}
+main{max-width:850px;margin:20px auto;padding:22px;background:#10283d;border:1px solid #29445d;border-radius:22px}
+h1{text-align:center;color:#ffd166;font-size:27px}
+h2{color:#ffd166}
+p{color:#b9c9d6;line-height:1.5}
+.card{background:#071827;border:1px solid #36536b;border-radius:16px;padding:18px;margin:16px 0}
+select,button{width:100%;padding:14px;margin:7px 0;border-radius:12px;font-size:16px}
+select{background:#071827;border:1px solid #36536b;color:white}
+button{border:0;background:#20c5bd;color:#071827;font-weight:bold}
+.question{font-size:23px;font-weight:bold;color:white;line-height:1.4}
+.choice{padding:15px;margin:10px 0;background:#10283d;border:1px solid #36536b;border-radius:12px;font-size:18px}
+.status{color:#20c5bd;font-weight:bold}
+.answer{color:#20c5bd;font-size:21px;font-weight:bold}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{padding:12px 8px;text-align:left;border-bottom:1px solid #36536b}
+th{color:#ffd166}
+#message{background:#071827;padding:13px;border-radius:10px;overflow-wrap:anywhere}
+.small{font-size:13px;color:#b9c9d6}
+</style>
+</head>
+<body>
+<main>
+<h1>LE GRAND QUIZ DES CARAÏBES</h1>
+<p style="text-align:center">Bienvenue aux spectateurs du quiz !</p>
+
+<div class="card">
+<h2>Partie en cours</h2>
+<select id="gameSelect">
+<option value="">Chargement des parties...</option>
+</select>
+<p id="gameStatus" class="status">Connexion...</p>
+</div>
+
+<div class="card">
+<h2>Question du moment</h2>
+<div id="questionArea">
+<p>En attente du lancement d'une question par l'organisateur...</p>
+</div>
+</div>
+
+<div class="card">
+<h2>Classement des joueurs</h2>
+<div id="playersArea">Chargement du classement...</div>
+</div>
+
+<p id="message">Connexion au Grand Quiz des Caraïbes...</p>
+<p class="small" style="text-align:center">Écran public des spectateurs</p>
+</main>
+
+<script>
+const SUPABASE_URL="https://jcelfclrlsbcebllsxkc.supabase.co";
+const SUPABASE_KEY="sb_publishable_ulLmCTfGf1ZMMMFyCnsZwg_7hueVh-f";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let currentGame=null;
+let currentQuestionId=null;
+let refreshInProgress=false;
+
+function showMessage(text){
+ document.getElementById("message").textContent=text;
+}
+
+function safeText(value){
+ return String(value ?? "");
+}
+
+async function loadGames(){
+ const select=document.getElementById("gameSelect");
+
+ const {data,error}=await db.from("games")
+  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
+  .order("name",{ascending:true});
+
+ if(error){
+  select.innerHTML="<option value=''>Parties indisponibles</option>";
+  showMessage("Impossible de charger les parties : "+error.message);
+  return;
+ }
+
+ if(!data || data.length===0){
+  select.innerHTML="<option value=''>Aucune partie disponible</option>";
+  showMessage("Aucune partie n'est disponible.");
+  return;
+ }
+
+ select.innerHTML="";
+
+ data.forEach(game=>{
+  const option=document.createElement("option");
+  option.value=game.id;
+  option.textContent=game.name || "Partie";
+  select.appendChild(option);
+ });
+
+ const previousId=currentGame?.id;
+ const chosen=data.find(g=>g.id===previousId) || data[0];
+
+ select.value=chosen.id;
+ currentGame=chosen;
+
+ await refreshScreen();
+}
+
+async function selectGame(){
+ const id=document.getElementById("gameSelect").value;
+ if(!id)return;
+
+ const {data,error}=await db.from("games")
+  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
+  .eq("id",id)
+  .maybeSingle();
+
+ if(error){
+  showMessage("Erreur de sélection : "+error.message);
+  return;
+ }
+
+ currentGame=data;
+ currentQuestionId=null;
+ await refreshScreen();
+}
+
+async function refreshScreen(){
+ if(refreshInProgress)return;
+ refreshInProgress=true;
+
+ try{
+  if(!currentGame){
+   await loadGames();
+   return;
+  }
+
+  const {data,error}=await db.from("games")
+   .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
+   .eq("id",currentGame.id)
+   .maybeSingle();
+
+  if(error){
+   showMessage("Actualisation impossible : "+error.message);
+   return;
+  }
+
+  if(!data){
+   showMessage("Cette partie n'est plus disponible.");
+   return;
+  }
+
+  currentGame=data;
+
+  document.getElementById("gameStatus").textContent=
+   (data.name || "Partie")+
+   (data.current_question_id ? " — Question en cours" : " — En attente");
+
+  await displayQuestion(data);
+  await loadPlayers();
+
+  showMessage("Écran spectateur actualisé.");
+ }finally{
+  refreshInProgress=false;
+ }
+}
+
+async function displayQuestion(game){
+ const area=document.getElementById("questionArea");
+
+ if(!game.current_question_id){
+  currentQuestionId=null;
+  area.innerHTML="<p>En attente du lancement de la prochaine question...</p>";
+  return;
+ }
+
+ const {data:q,error}=await db.from("questions")
+  .select("id,question_text,options,category,points")
+  .eq("id",game.current_question_id)
+  .maybeSingle();
+
+ if(error || !q){
+  area.innerHTML="<p>La question n'est pas disponible pour le moment.</p>";
+  return;
+ }
+
+ currentQuestionId=q.id;
+ area.innerHTML="";
+
+ const category=document.createElement("p");
+ category.textContent=(q.category || "Question")+
+  " · "+Number(q.points || 0)+" points";
+ area.appendChild(category);
+
+ const title=document.createElement("div");
+ title.className="question";
+ title.textContent=q.question_text || "";
+ area.appendChild(title);
+
+ let options=q.options;
+ if(typeof options==="string"){
+  try{options=JSON.parse(options);}catch(e){options=[];}
+ }
+ if(!Array.isArray(options))options=[];
+
+ options.forEach((option,index)=>{
+  const choice=document.createElement("div");
+  choice.className="choice";
+  choice.textContent=String.fromCharCode(65+index)+". "+safeText(option);
+  area.appendChild(choice);
+ });
+
+ if(game.reveal_answer){
+  const {data:answerData,error:answerError}=await db.from("questions")
+   .select("correct_option,options,explanation")
+   .eq("id",game.current_question_id)
+   .maybeSingle();
+
+  if(!answerError && answerData){
+   let answerOptions=answerData.options;
+   if(typeof answerOptions==="string"){
+    try{answerOptions=JSON.parse(answerOptions);}catch(e){answerOptions=[];}
+   }
+   if(!Array.isArray(answerOptions))answerOptions=[];
+
+   const index=Number(answerData.correct_option);
+   const answer=document.createElement("p");
+   answer.className="answer";
+   answer.textContent="Bonne réponse : "+
+    String.fromCharCode(65+index)+". "+
+    safeText(answerOptions[index] ?? "Réponse indisponible");
+   area.appendChild(answer);
+
+   if(answerData.explanation){
+    const explanation=document.createElement("p");
+    explanation.textContent="Explication : "+answerData.explanation;
+    area.appendChild(explanation);
+   }
+  }else{
+   const answer=document.createElement("p");
+   answer.className="answer";
+   answer.textContent="La bonne réponse a été révélée.";
+   area.appendChild(answer);
+  }
+ }else{
+  const waiting=document.createElement("p");
+  waiting.className="status";
+  waiting.textContent="Réponse encore masquée — À vous de jouer !";
+  area.appendChild(waiting);
+ }
+}
+
+async function loadPlayers(){
+ const area=document.getElementById("playersArea");
+
+ const {data,error}=await db.from("players")
+  .select("display_name,score,is_active")
+  .order("score",{ascending:false})
+  .limit(50);
+
+ if(error){
+  area.textContent="Classement indisponible : "+error.message;
+  return;
+ }
+
+ if(!data || data.length===0){
+  area.textContent="Aucun joueur pour le moment.";
+  return;
+ }
+
+ const table=document.createElement("table");
+ const head=document.createElement("thead");
+ head.innerHTML="<tr><th>Place</th><th>Joueur</th><th>Points</th></tr>";
+ table.appendChild(head);
+
+ const body=document.createElement("tbody");
+
+ data.filter(player=>player.is_active).forEach((player,index)=>{
+  const row=document.createElement("tr");
+
+  const rank=document.createElement("td");
+  rank.textContent=String(index+1);
+  row.appendChild(rank);
+
+  const name=document.createElement("td");
+  name.textContent=player.display_name || "Joueur";
+  row.appendChild(name);
+
+  const score=document.createElement("td");
+  score.textContent=String(Number(player.score || 0));
+  row.appendChild(score);
+
+  body.appendChild(row);
+ });
+
+ table.appendChild(body);
+ area.innerHTML="";
+ area.appendChild(table);
+}
+
+document.getElementById("gameSelect").addEventListener("change",selectGame);
+
+db.auth.getSession().then(()=>{});
+loadGames();
+
+// Actualisation automatique, même si les notifications temps réel
+// ne sont pas encore configurées dans Supabase.
+setInterval(refreshScreen,3000);
+</script>
+</body>
+</html>
