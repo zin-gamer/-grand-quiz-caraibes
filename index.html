@@ -361,6 +361,7 @@ async function loadGames(){
  }else{
   document.getElementById("gameState").textContent="Choisis une partie.";
   document.getElementById("questionsList").textContent="Aucune partie sélectionnée.";
+  updateQuestionButtons();
  }
 }
 
@@ -397,6 +398,7 @@ async function onGameSelected(){
 async function loadGameState(){
  if(!selectedGame){
   document.getElementById("gameState").textContent="Sélectionne une partie.";
+  updateQuestionButtons();
   return;
  }
 
@@ -411,6 +413,10 @@ async function loadGameState(){
  }
 
  selectedGame=data;
+
+ // Synchronise l'état réel de la réponse avec la base Supabase.
+ questionIsRevealed=!!data.reveal_answer;
+ updateQuestionButtons();
 
  document.getElementById("gameState").innerHTML=
   "<p><strong>"+escapeHTML(data.name || "Partie")+"</strong></p>"+
@@ -478,7 +484,6 @@ async function loadQuestions(){
 
 function selectQuestion(q){
  selectedQuestion=q;
- questionIsRevealed=false;
 
  const box=document.getElementById("selectedQuestion");
  box.innerHTML="";
@@ -521,8 +526,21 @@ function selectQuestion(q){
 }
 
 function updateQuestionButtons(){
- document.getElementById("launchButton").disabled=!selectedGame || !selectedQuestion;
- document.getElementById("revealButton").disabled=!selectedGame || !selectedQuestion || !questionIsRevealed;
+ const isCurrentQuestion=!!(
+  selectedGame &&
+  selectedQuestion &&
+  String(selectedGame.current_question_id)===String(selectedQuestion.id)
+ );
+
+ const alreadyRevealed=!!(selectedGame && selectedGame.reveal_answer);
+
+ document.getElementById("launchButton").disabled=
+  !selectedGame || !selectedQuestion;
+
+ // Le bouton est actif uniquement après le lancement de cette question,
+ // et tant que la réponse n'a pas déjà été révélée.
+ document.getElementById("revealButton").disabled=
+  !isCurrentQuestion || alreadyRevealed;
 }
 
 async function launchQuestion(){
@@ -556,7 +574,24 @@ async function launchQuestion(){
 }
 
 async function revealAnswer(){
- if(!selectedGame || !selectedQuestion)return;
+ if(!selectedGame || !selectedQuestion){
+  message("Sélectionne et lance une question avant de révéler la réponse.");
+  return;
+ }
+
+ const isCurrentQuestion=
+  String(selectedGame.current_question_id)===String(selectedQuestion.id);
+
+ if(!isCurrentQuestion){
+  message("Lance d'abord cette question.");
+  return;
+ }
+
+ if(selectedGame.reveal_answer){
+  message("La bonne réponse a déjà été révélée.");
+  updateQuestionButtons();
+  return;
+ }
 
  message("Révélation de la réponse...");
 
@@ -653,6 +688,7 @@ async function logout(){
  currentUser=null;
  selectedGame=null;
  selectedQuestion=null;
+ questionIsRevealed=false;
 
  ["player","admin","logoutButton"].forEach(id=>{
   document.getElementById(id).classList.add("hidden");
@@ -660,6 +696,7 @@ async function logout(){
 
  document.getElementById("auth").classList.remove("hidden");
  showLogin();
+ updateQuestionButtons();
  message("Tu es déconnecté.");
 }
 
