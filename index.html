@@ -9,15 +9,18 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:16px;background:#071827;color:#fff;font-family:Arial,sans-serif}
-main{max-width:760px;margin:20px auto;padding:22px;background:#10283d;border:1px solid #29445d;border-radius:22px}
+main{max-width:850px;margin:20px auto;padding:22px;background:#10283d;border:1px solid #29445d;border-radius:22px}
 h1{text-align:center;color:#ffd166}
 h2{color:#ffd166}
-p{color:#b9c9d6}
-input,button{width:100%;padding:14px;margin:7px 0;border-radius:12px;font-size:16px}
-input{background:#071827;border:1px solid #36536b;color:white}
+h3{color:#fff}
+p{color:#b9c9d6;line-height:1.5}
+input,select,button{width:100%;padding:14px;margin:7px 0;border-radius:12px;font-size:16px}
+input,select{background:#071827;border:1px solid #36536b;color:white}
 button{border:0;background:#ffd166;color:#142536;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
 .secondary{background:#20c5bd}
 .dark{background:#29445d;color:white}
+.danger{background:#b94a48;color:white}
 .hidden{display:none!important}
 #message{padding:12px;background:#071827;border-radius:10px;overflow-wrap:anywhere}
 .balance{font-size:38px;color:#ffd166;text-align:center;font-weight:bold}
@@ -31,6 +34,9 @@ td,th{padding:10px;border-bottom:1px solid #36536b;text-align:left}
 .question-item:last-child{border-bottom:0}
 .question-item ol{padding-left:24px;color:#b9c9d6}
 .correct-answer{color:#20c5bd;font-weight:bold}
+.game-question{font-size:21px;color:#fff;font-weight:bold}
+.choice{padding:12px;margin:7px 0;background:#10283d;border:1px solid #36536b;border-radius:10px}
+.status{color:#20c5bd;font-weight:bold}
 </style>
 </head>
 <body>
@@ -80,7 +86,7 @@ td,th{padding:10px;border-bottom:1px solid #36536b;text-align:left}
 
 <section id="admin" class="hidden">
  <h2 class="admin-title">TABLEAU DE BORD ORGANISATEUR</h2>
- <p>Bienvenue dans ton espace de gestion du Grand Quiz des Caraïbes.</p>
+ <p>Gestion du Grand Quiz des Caraïbes.</p>
 
  <div class="card">
   <h3>Vue d'ensemble</h3>
@@ -96,27 +102,36 @@ td,th{padding:10px;border-bottom:1px solid #36536b;text-align:left}
  </div>
 
  <div class="card">
-  <h3>État de la partie</h3>
-  <div id="gameState" class="small">Chargement de la partie...</div>
-  <button class="secondary" onclick="loadGameState()">Actualiser l'état de la partie</button>
+  <h3>1. Choisir une partie</h3>
+  <p>Sélectionne la partie que tu souhaites organiser.</p>
+  <select id="gameSelect" onchange="onGameSelected()">
+   <option value="">Chargement des parties...</option>
+  </select>
+  <button class="secondary" onclick="loadGames()">Actualiser les parties</button>
+  <div id="gameState" class="small">Aucune partie sélectionnée.</div>
+ </div>
+
+ <div class="card">
+  <h3>2. Banque de questions</h3>
+  <p>Les questions déjà enregistrées pour la partie sélectionnée apparaîtront ici.</p>
+  <button class="secondary" onclick="loadQuestions()">Actualiser les questions</button>
+  <div id="questionsList" class="small">Sélectionne d'abord une partie.</div>
+ </div>
+
+ <div class="card">
+  <h3>3. Question sélectionnée</h3>
+  <div id="selectedQuestion">
+   <p>Aucune question sélectionnée.</p>
+  </div>
+  <button id="launchButton" onclick="launchQuestion()" disabled>Lancer la question</button>
+  <button id="revealButton" class="secondary" onclick="revealAnswer()" disabled>Révéler la bonne réponse</button>
+  <button class="dark" onclick="loadGameState()">Actualiser l'état de la partie</button>
  </div>
 
  <div class="card">
   <h3>Liste des joueurs</h3>
   <button class="secondary" onclick="loadPlayers()">Actualiser les joueurs</button>
   <div id="playersList" class="small">Chargement des joueurs...</div>
- </div>
-
- <div class="card">
-  <h3>Banque de questions</h3>
-  <p>Questions déjà enregistrées dans la base de données.</p>
-  <button class="secondary" onclick="loadQuestions()">Actualiser les questions</button>
-  <div id="questionsList" class="small">Les questions apparaîtront ici.</div>
- </div>
-
- <div class="card">
-  <h3>Gestion du jeu</h3>
-  <p>La base de données contient les tables du jeu. Les fonctions de création et de modification seront ajoutées après vérification des colonnes et des autorisations.</p>
  </div>
 </section>
 
@@ -132,6 +147,9 @@ const SITE_URL = "https://zin-gamer.github.io/-grand-quiz-caraibes/";
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let currentUser = null;
+let selectedGame = null;
+let selectedQuestion = null;
+let questionIsRevealed = false;
 
 function message(text){
  document.getElementById("message").textContent = text;
@@ -169,10 +187,7 @@ async function createAccount(){
  message("Création du compte...");
  const {data,error}=await db.auth.signUp({
   email,password,
-  options:{
-   data:{username:pseudo},
-   emailRedirectTo:SITE_URL
-  }
+  options:{data:{username:pseudo},emailRedirectTo:SITE_URL}
  });
 
  if(error){message(error.message);return;}
@@ -200,9 +215,7 @@ async function sendPasswordReset(){
  if(!email){message("Entre ton adresse e-mail.");return;}
 
  message("Envoi du lien...");
- const {error}=await db.auth.resetPasswordForEmail(email,{
-  redirectTo:SITE_URL
- });
+ const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:SITE_URL});
 
  if(error){message("Erreur : "+error.message);return;}
  message("Vérifie ta boîte e-mail et tes courriers indésirables.");
@@ -245,8 +258,7 @@ async function showPlayer(user){
 async function refreshWallet(){
  if(!currentUser)return;
 
- const {data,error}=await db
-  .from("wallets")
+ const {data,error}=await db.from("wallets")
   .select("balance")
   .eq("owner_user_id",currentUser.id)
   .maybeSingle();
@@ -260,8 +272,7 @@ async function refreshWallet(){
 }
 
 async function checkAdmin(){
- const {data,error}=await db
-  .from("admin_users")
+ const {data,error}=await db.from("admin_users")
   .select("user_id")
   .eq("user_id",currentUser.id)
   .maybeSingle();
@@ -281,8 +292,7 @@ async function checkAdmin(){
 }
 
 async function countRows(table,elementId){
- const {count,error}=await db
-  .from(table)
+ const {count,error}=await db.from(table)
   .select("*",{count:"exact",head:true});
 
  const el=document.getElementById(elementId);
@@ -298,65 +308,303 @@ async function loadAdminData(){
  if(!currentUser)return;
 
  message("Actualisation du tableau de bord...");
-
  await Promise.all([
   countRows("players","statPlayers"),
   countRows("questions","statQuestions"),
   countRows("gift_events","statGifts"),
   countRows("wallet_transactions","statTransactions"),
-  loadGameState()
+  loadGames()
  ]);
 
  await loadPlayers();
- await loadQuestions();
  message("Tableau de bord actualisé.");
 }
 
-async function loadGameState(){
- const container=document.getElementById("gameState");
- container.textContent="Chargement...";
+async function loadGames(){
+ const select=document.getElementById("gameSelect");
+ select.innerHTML="<option value=''>Chargement...</option>";
 
- const {data,error}=await db
-  .from("games")
+ const {data,error}=await db.from("games")
   .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
-  .order("name",{ascending:true})
-  .limit(10);
+  .order("name",{ascending:true});
 
  if(error){
-  container.textContent="Impossible de lire l'état de la partie : "+error.message;
+  select.innerHTML="<option value=''>Erreur de chargement</option>";
+  message("Impossible de charger les parties : "+error.message);
   return;
  }
 
  if(!data || data.length===0){
-  container.textContent="Aucune partie trouvée.";
+  select.innerHTML="<option value=''>Aucune partie trouvée</option>";
+  selectedGame=null;
   return;
  }
 
- container.innerHTML=data.map(game=>{
-  const status=escapeHTML(game.status || "non défini");
-  const name=escapeHTML(game.name || "Partie sans nom");
-  const seconds=Number(game.seconds_remaining ?? 0);
-  const question=game.current_question_id
-   ? "Question sélectionnée"
-   : "Aucune question sélectionnée";
-  const answer=game.reveal_answer
-   ? "Réponse affichée"
-   : "Réponse masquée";
+ select.innerHTML="<option value=''>Choisir une partie</option>";
 
-  return "<div class='card'><strong>"+name+
-   "</strong><p>Statut : "+status+
-   "</p><p>Chronomètre : "+seconds+
-   " secondes</p><p>"+question+
-   "</p><p>"+answer+"</p></div>";
- }).join("");
+ data.forEach(game=>{
+  const option=document.createElement("option");
+  option.value=game.id;
+  option.textContent=game.name || "Partie sans nom";
+  select.appendChild(option);
+ });
+
+ if(selectedGame && data.some(g=>g.id===selectedGame.id)){
+  select.value=selectedGame.id;
+  selectedGame=data.find(g=>g.id===selectedGame.id);
+ }else{
+  selectedGame=null;
+ }
+
+ if(selectedGame){
+  await onGameSelected();
+ }else{
+  document.getElementById("gameState").textContent="Choisis une partie.";
+  document.getElementById("questionsList").textContent="Aucune partie sélectionnée.";
+ }
+}
+
+async function onGameSelected(){
+ const id=document.getElementById("gameSelect").value;
+
+ selectedGame=null;
+ selectedQuestion=null;
+ questionIsRevealed=false;
+ updateQuestionButtons();
+ document.getElementById("selectedQuestion").innerHTML="<p>Aucune question sélectionnée.</p>";
+
+ if(!id){
+  document.getElementById("gameState").textContent="Aucune partie sélectionnée.";
+  document.getElementById("questionsList").textContent="Sélectionne une partie.";
+  return;
+ }
+
+ const {data,error}=await db.from("games")
+  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
+  .eq("id",id)
+  .single();
+
+ if(error){
+  message("Impossible de lire cette partie : "+error.message);
+  return;
+ }
+
+ selectedGame=data;
+ await loadGameState();
+ await loadQuestions();
+}
+
+async function loadGameState(){
+ if(!selectedGame){
+  document.getElementById("gameState").textContent="Sélectionne une partie.";
+  return;
+ }
+
+ const {data,error}=await db.from("games")
+  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
+  .eq("id",selectedGame.id)
+  .single();
+
+ if(error){
+  document.getElementById("gameState").textContent="Erreur : "+error.message;
+  return;
+ }
+
+ selectedGame=data;
+
+ document.getElementById("gameState").innerHTML=
+  "<p><strong>"+escapeHTML(data.name || "Partie")+"</strong></p>"+
+  "<p>Statut : "+escapeHTML(data.status || "non défini")+"</p>"+
+  "<p>Chronomètre : "+Number(data.seconds_remaining ?? 0)+" secondes</p>"+
+  "<p>"+(data.current_question_id ? "Une question est sélectionnée." : "Aucune question sélectionnée.")+"</p>"+
+  "<p>"+(data.reveal_answer ? "Réponse affichée" : "Réponse masquée")+"</p>";
+}
+
+async function loadQuestions(){
+ const container=document.getElementById("questionsList");
+
+ if(!selectedGame){
+  container.textContent="Sélectionne d'abord une partie.";
+  return;
+ }
+
+ container.textContent="Chargement des questions...";
+
+ const {data,error}=await db.from("questions")
+  .select("id,game_id,category,difficulty,question_text,options,correct_option,points,explanation")
+  .eq("game_id",selectedGame.id)
+  .order("created_at",{ascending:true})
+  .limit(200);
+
+ if(error){
+  container.textContent="Impossible de charger les questions : "+error.message;
+  return;
+ }
+
+ if(!data || data.length===0){
+  container.textContent="Aucune question enregistrée pour cette partie.";
+  return;
+ }
+
+ container.innerHTML="";
+
+ data.forEach((q,index)=>{
+  const item=document.createElement("div");
+  item.className="question-item";
+
+  const title=document.createElement("strong");
+  title.textContent="Question "+(index+1);
+  item.appendChild(title);
+
+  const info=document.createElement("p");
+  info.textContent=(q.category || "Sans catégorie")+" · "+
+   (q.difficulty || "Difficulté non précisée")+" · "+
+   Number(q.points || 0)+" points";
+  item.appendChild(info);
+
+  const questionText=document.createElement("p");
+  questionText.textContent=q.question_text || "";
+  item.appendChild(questionText);
+
+  const button=document.createElement("button");
+  button.className="secondary";
+  button.textContent="Sélectionner cette question";
+  button.onclick=()=>selectQuestion(q);
+  item.appendChild(button);
+
+  container.appendChild(item);
+ });
+}
+
+function selectQuestion(q){
+ selectedQuestion=q;
+ questionIsRevealed=false;
+
+ const box=document.getElementById("selectedQuestion");
+ box.innerHTML="";
+
+ const title=document.createElement("h3");
+ title.textContent="Question choisie";
+ box.appendChild(title);
+
+ const category=document.createElement("p");
+ category.textContent=(q.category || "Sans catégorie")+" · "+
+  (q.difficulty || "Difficulté non précisée")+" · "+
+  Number(q.points || 0)+" points";
+ box.appendChild(category);
+
+ const question=document.createElement("div");
+ question.className="game-question";
+ question.textContent=q.question_text || "";
+ box.appendChild(question);
+
+ let options=q.options;
+ if(typeof options==="string"){
+  try{options=JSON.parse(options);}catch(e){options=[];}
+ }
+ if(!Array.isArray(options))options=[];
+
+ options.forEach((option,index)=>{
+  const choice=document.createElement("div");
+  choice.className="choice";
+  choice.textContent=String.fromCharCode(65+index)+". "+option;
+  box.appendChild(choice);
+ });
+
+ const info=document.createElement("p");
+ info.className="small";
+ info.textContent="La bonne réponse restera masquée à l'écran public jusqu'à sa révélation.";
+ box.appendChild(info);
+
+ updateQuestionButtons();
+ message("Question sélectionnée. Tu peux la lancer.");
+}
+
+function updateQuestionButtons(){
+ document.getElementById("launchButton").disabled=!selectedGame || !selectedQuestion;
+ document.getElementById("revealButton").disabled=!selectedGame || !selectedQuestion || !questionIsRevealed;
+}
+
+async function launchQuestion(){
+ if(!selectedGame || !selectedQuestion){
+  message("Choisis une partie et une question avant de lancer.");
+  return;
+ }
+
+ message("Lancement de la question...");
+
+ const {data,error}=await db.from("games")
+  .update({
+   current_question_id:selectedQuestion.id,
+   seconds_remaining:20,
+   reveal_answer:false
+  })
+  .eq("id",selectedGame.id)
+  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
+  .single();
+
+ if(error){
+  message("La question n'a pas pu être lancée : "+error.message);
+  return;
+ }
+
+ selectedGame=data;
+ questionIsRevealed=false;
+ updateQuestionButtons();
+ await loadGameState();
+ message("Question lancée. La bonne réponse est masquée.");
+}
+
+async function revealAnswer(){
+ if(!selectedGame || !selectedQuestion)return;
+
+ message("Révélation de la réponse...");
+
+ const {data,error}=await db.from("games")
+  .update({reveal_answer:true})
+  .eq("id",selectedGame.id)
+  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
+  .single();
+
+ if(error){
+  message("Impossible de révéler la réponse : "+error.message);
+  return;
+ }
+
+ selectedGame=data;
+ questionIsRevealed=true;
+
+ let options=selectedQuestion.options;
+ if(typeof options==="string"){
+  try{options=JSON.parse(options);}catch(e){options=[];}
+ }
+ if(!Array.isArray(options))options=[];
+
+ const correctIndex=Number(selectedQuestion.correct_option);
+ const correctText=options[correctIndex] ?? "Réponse non disponible";
+
+ const box=document.getElementById("selectedQuestion");
+ const answer=document.createElement("p");
+ answer.className="correct-answer";
+ answer.textContent="Bonne réponse : "+String.fromCharCode(65+correctIndex)+". "+correctText;
+ box.appendChild(answer);
+
+ if(selectedQuestion.explanation){
+  const explanation=document.createElement("p");
+  explanation.textContent="Explication : "+selectedQuestion.explanation;
+  box.appendChild(explanation);
+ }
+
+ updateQuestionButtons();
+ await loadGameState();
+ message("Bonne réponse révélée.");
 }
 
 async function loadPlayers(){
  const container=document.getElementById("playersList");
  container.textContent="Chargement...";
 
- const {data,error}=await db
-  .from("players")
+ const {data,error}=await db.from("players")
   .select("display_name,score,is_active")
   .order("score",{ascending:false})
   .limit(50);
@@ -371,77 +619,27 @@ async function loadPlayers(){
   return;
  }
 
- let html="<table><thead><tr><th>Joueur</th><th>Score</th><th>Statut</th></tr></thead><tbody>";
+ const table=document.createElement("table");
+ const head=document.createElement("thead");
+ head.innerHTML="<tr><th>Joueur</th><th>Score</th><th>Statut</th></tr>";
+ table.appendChild(head);
+
+ const body=document.createElement("tbody");
 
  data.forEach(player=>{
-  html+="<tr><td>"+escapeHTML(player.display_name || "Sans pseudo")+
-   "</td><td>"+Number(player.score || 0)+
-   "</td><td>"+(player.is_active ? "Actif" : "Inactif")+"</td></tr>";
+  const row=document.createElement("tr");
+  [player.display_name || "Sans pseudo",Number(player.score || 0),
+   player.is_active ? "Actif" : "Inactif"].forEach(value=>{
+   const cell=document.createElement("td");
+   cell.textContent=value;
+   row.appendChild(cell);
+  });
+  body.appendChild(row);
  });
 
- html+="</tbody></table>";
- container.innerHTML=html;
-}
-
-async function loadQuestions(){
- const container=document.getElementById("questionsList");
- container.textContent="Chargement des questions...";
-
- const {data,error}=await db
-  .from("questions")
-  .select("category,difficulty,question_text,options,correct_option,points,explanation")
-  .order("created_at",{ascending:true})
-  .limit(200);
-
- if(error){
-  container.textContent="Impossible de charger les questions : "+error.message;
-  return;
- }
-
- if(!data || data.length===0){
-  container.textContent="Aucune question enregistrée.";
-  return;
- }
-
- container.innerHTML=data.map((q,index)=>{
-  let choices=q.options;
-
-  if(typeof choices==="string"){
-   try{
-    choices=JSON.parse(choices);
-   }catch(e){
-    choices=[];
-   }
-  }
-
-  if(!Array.isArray(choices)){
-   choices=[];
-  }
-
-  const correct=Number(q.correct_option);
-
-  const options=choices.map((choice,i)=>{
-   const label=String.fromCharCode(65+i)+". "+escapeHTML(choice);
-
-   return "<li>"+label+
-    (i===correct ? " <span class='correct-answer'>✓ Bonne réponse</span>" : "")+
-    "</li>";
-  }).join("");
-
-  const explanation=q.explanation
-   ? "<p>Explication : "+escapeHTML(q.explanation)+"</p>"
-   : "";
-
-  return "<div class='question-item'>"+
-   "<strong>Question "+(index+1)+"</strong>"+
-   "<p>"+escapeHTML(q.category || "Sans catégorie")+
-   " · "+escapeHTML(q.difficulty || "Difficulté non précisée")+
-   " · "+Number(q.points || 0)+" points</p>"+
-   "<p>"+escapeHTML(q.question_text || "")+"</p>"+
-   "<ol>"+options+"</ol>"+
-   explanation+
-   "</div>";
- }).join("");
+ table.appendChild(body);
+ container.innerHTML="";
+ container.appendChild(table);
 }
 
 function escapeHTML(value){
@@ -453,6 +651,8 @@ function escapeHTML(value){
 async function logout(){
  await db.auth.signOut();
  currentUser=null;
+ selectedGame=null;
+ selectedQuestion=null;
 
  ["player","admin","logoutButton"].forEach(id=>{
   document.getElementById(id).classList.add("hidden");
