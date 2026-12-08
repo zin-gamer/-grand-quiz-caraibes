@@ -65,7 +65,9 @@ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let currentGame=null;
 let currentQuestionId=null;
 let refreshInProgress=false;
-
+let timerQuestionId=null;
+let timerEndAt=null;
+let timerInterval=null;=
 function showMessage(text){
  document.getElementById("message").textContent=text;
 }
@@ -201,7 +203,24 @@ async function displayQuestion(game){
  title.className="question";
  title.textContent=q.question_text || "";
  area.appendChild(title);
+const timer=document.createElement("p");
+timer.className="status";
+area.appendChild(timer);
 
+if(timerQuestionId!==q.id){
+  timerQuestionId=q.id;
+  timerEndAt=Date.now()+Number(game.seconds_remaining || 20)*1000;
+}
+
+if(timerInterval) clearInterval(timerInterval);
+
+const updateTimer=()=>{
+  const remaining=Math.max(0,Math.ceil((timerEndAt-Date.now())/1000));
+  timer.textContent="Temps restant : "+remaining+" secondes";
+};
+
+updateTimer();
+timerInterval=setInterval(updateTimer,1000);
  let options=q.options;
  if(typeof options==="string"){
   try{options=JSON.parse(options);}catch(e){options=[];}
