@@ -1,739 +1,86 @@
-
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Le Grand Quiz des Caraïbes</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<style>
-*{box-sizing:border-box}
-body{margin:0;padding:16px;background:#071827;color:#fff;font-family:Arial,sans-serif}
-main{max-width:850px;margin:20px auto;padding:22px;background:#10283d;border:1px solid #29445d;border-radius:22px}
-h1{text-align:center;color:#ffd166}
-h2{color:#ffd166}
-h3{color:#fff}
-p{color:#b9c9d6;line-height:1.5}
-input,select,button{width:100%;padding:14px;margin:7px 0;border-radius:12px;font-size:16px}
-input,select{background:#071827;border:1px solid #36536b;color:white}
-button{border:0;background:#ffd166;color:#142536;font-weight:bold;cursor:pointer}
-button:disabled{opacity:.45;cursor:not-allowed}
-.secondary{background:#20c5bd}
-.dark{background:#29445d;color:white}
-.danger{background:#b94a48;color:white}
-.hidden{display:none!important}
-#message{padding:12px;background:#071827;border-radius:10px;overflow-wrap:anywhere}
-.balance{font-size:38px;color:#ffd166;text-align:center;font-weight:bold}
-.card{background:#071827;border:1px solid #36536b;border-radius:14px;padding:15px;margin:12px 0}
-.stat{font-size:28px;color:#ffd166;font-weight:bold}
-table{width:100%;border-collapse:collapse;margin-top:12px}
-td,th{padding:10px;border-bottom:1px solid #36536b;text-align:left}
-.small{font-size:13px;color:#b9c9d6}
-.admin-title{color:#20c5bd}
-.question-item{border-bottom:1px solid #36536b;padding:12px 0}
-.question-item:last-child{border-bottom:0}
-.question-item ol{padding-left:24px;color:#b9c9d6}
-.correct-answer{color:#20c5bd;font-weight:bold}
-.game-question{font-size:21px;color:#fff;font-weight:bold}
-.choice{padding:12px;margin:7px 0;background:#10283d;border:1px solid #36536b;border-radius:10px}
-.status{color:#20c5bd;font-weight:bold}
-</style>
-</head>
-<body>
-<main>
-<h1>LE GRAND QUIZ DES CARAÏBES</h1>
-<p style="text-align:center">Espace joueur et organisateur</p>
-
-<section id="auth">
- <div id="signup">
-  <h2>Créer un compte</h2>
-  <input id="pseudo" placeholder="Nom de joueur">
-  <input id="email" type="email" placeholder="Adresse e-mail">
-  <input id="password" type="password" placeholder="Mot de passe (8 caractères minimum)">
-  <button onclick="createAccount()">Créer mon compte</button>
- </div>
-
- <div id="login">
-  <h2>Se connecter</h2>
-  <input id="loginEmail" type="email" placeholder="Adresse e-mail">
-  <input id="loginPassword" type="password" placeholder="Mot de passe">
-  <button class="secondary" onclick="login()">Connexion</button>
-  <button class="dark" onclick="showResetForm()">Mot de passe oublié ?</button>
- </div>
-
- <div id="resetRequest" class="hidden">
-  <h2>Récupérer mon mot de passe</h2>
-  <input id="resetEmail" type="email" placeholder="Adresse e-mail">
-  <button onclick="sendPasswordReset()">Envoyer le lien</button>
-  <button class="dark" onclick="showLogin()">Retour</button>
- </div>
-
- <div id="newPassword" class="hidden">
-  <h2>Choisir un nouveau mot de passe</h2>
-  <input id="newPass" type="password" placeholder="Nouveau mot de passe">
-  <input id="confirmPass" type="password" placeholder="Confirmer le mot de passe">
-  <button onclick="saveNewPassword()">Enregistrer</button>
- </div>
-</section>
-
-<section id="player" class="hidden">
- <h2>Bienvenue <span id="playerName"></span> !</h2>
- <p>Ton portefeuille de Pièces Caraïbes</p>
- <div class="balance"><span id="balance">0</span> 🪙</div>
- <p>Ton solde est conservé dans ton compte.</p>
- <button onclick="refreshWallet()">Actualiser mon solde</button>
-</section>
-
-<section id="admin" class="hidden">
- <h2 class="admin-title">TABLEAU DE BORD ORGANISATEUR</h2>
- <p>Gestion du Grand Quiz des Caraïbes.</p>
-
- <div class="card">
-  <h3>Vue d'ensemble</h3>
-  <p>Joueurs enregistrés</p>
-  <div class="stat" id="statPlayers">—</div>
-  <p>Questions enregistrées</p>
-  <div class="stat" id="statQuestions">—</div>
-  <p>Événements cadeaux enregistrés</p>
-  <div class="stat" id="statGifts">—</div>
-  <p>Transactions de portefeuille</p>
-  <div class="stat" id="statTransactions">—</div>
-  <button onclick="loadAdminData()">Actualiser le tableau de bord</button>
- </div>
-
- <div class="card">
-  <h3>1. Choisir une partie</h3>
-  <p>Sélectionne la partie que tu souhaites organiser.</p>
-  <select id="gameSelect" onchange="onGameSelected()">
-   <option value="">Chargement des parties...</option>
-  </select>
-  <button class="secondary" onclick="loadGames()">Actualiser les parties</button>
-  <div id="gameState" class="small">Aucune partie sélectionnée.</div>
- </div>
-
- <div class="card">
-  <h3>2. Banque de questions</h3>
-  <p>Les questions déjà enregistrées pour la partie sélectionnée apparaîtront ici.</p>
-  <button class="secondary" onclick="loadQuestions()">Actualiser les questions</button>
-  <div id="questionsList" class="small">Sélectionne d'abord une partie.</div>
- </div>
-
- <div class="card">
-  <h3>3. Question sélectionnée</h3>
-  <div id="selectedQuestion">
-   <p>Aucune question sélectionnée.</p>
-  </div>
-  <p id="questionDiagnostic" class="small">Diagnostic en attente.</p>
-  <button id="launchButton" onclick="launchQuestion()" disabled>Lancer la question</button>
-  <button id="revealButton" class="secondary" onclick="revealAnswer()" disabled>Révéler la bonne réponse</button>
-  <button class="dark" onclick="loadGameState()">Actualiser l'état de la partie</button>
- </div>
-
- <div class="card">
-  <h3>Liste des joueurs</h3>
-  <button class="secondary" onclick="loadPlayers()">Actualiser les joueurs</button>
-  <div id="playersList" class="small">Chargement des joueurs...</div>
- </div>
-</section>
-
-<button id="logoutButton" class="secondary hidden" onclick="logout()">Déconnexion</button>
-<p id="message">Connexion sécurisée.</p>
-</main>
-
-<script>
-const SUPABASE_URL = "https://jcelfclrlsbcebllsxkc.supabase.co";
-const SUPABASE_KEY = "sb_publishable_ulLmCTfGf1ZMMMFyCnsZwg_7hueVh-f";
-const SITE_URL = "https://zin-gamer.github.io/-grand-quiz-caraibes/";
-
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-let currentUser = null;
-let selectedGame = null;
-let selectedQuestion = null;
-let questionIsRevealed = false;
-
-function message(text){
- document.getElementById("message").textContent = text;
-}
-
-function hideAllForms(){
- ["signup","login","resetRequest","newPassword"].forEach(id=>{
-  document.getElementById(id).classList.add("hidden");
- });
-}
-
-function showLogin(){
- hideAllForms();
- document.getElementById("signup").classList.remove("hidden");
- document.getElementById("login").classList.remove("hidden");
-}
-
-function showResetForm(){
- hideAllForms();
- document.getElementById("resetRequest").classList.remove("hidden");
- document.getElementById("resetEmail").value =
-  document.getElementById("loginEmail").value;
-}
-
-async function createAccount(){
- const pseudo=document.getElementById("pseudo").value.trim();
- const email=document.getElementById("email").value.trim();
- const password=document.getElementById("password").value;
-
- if(!pseudo || !email || password.length<8){
-  message("Renseigne ton pseudo, ton e-mail et un mot de passe de 8 caractères minimum.");
-  return;
- }
-
- message("Création du compte...");
- const {data,error}=await db.auth.signUp({
-  email,password,
-  options:{data:{username:pseudo},emailRedirectTo:SITE_URL}
- });
-
- if(error){message(error.message);return;}
-
- if(data.session){
-  await showPlayer(data.user);
- }else{
-  message("Compte créé. Vérifie ta boîte e-mail pour confirmer ton inscription.");
- }
-}
-
-async function login(){
- const email=document.getElementById("loginEmail").value.trim();
- const password=document.getElementById("loginPassword").value;
-
- message("Connexion...");
- const {data,error}=await db.auth.signInWithPassword({email,password});
-
- if(error){message(error.message);return;}
- await showPlayer(data.user);
-}
-
-async function sendPasswordReset(){
- const email=document.getElementById("resetEmail").value.trim();
- if(!email){message("Entre ton adresse e-mail.");return;}
-
- message("Envoi du lien...");
- const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:SITE_URL});
-
- if(error){message("Erreur : "+error.message);return;}
- message("Vérifie ta boîte e-mail et tes courriers indésirables.");
-}
-
-async function saveNewPassword(){
- const password=document.getElementById("newPass").value;
- const confirm=document.getElementById("confirmPass").value;
-
- if(password.length<8){
-  message("Le mot de passe doit contenir au moins 8 caractères.");
-  return;
- }
- if(password!==confirm){
-  message("Les deux mots de passe ne correspondent pas.");
-  return;
- }
-
- message("Enregistrement du nouveau mot de passe...");
- const {error}=await db.auth.updateUser({password});
- if(error){message("Erreur : "+error.message);return;}
-
- await db.auth.signOut();
- showLogin();
- message("Mot de passe modifié. Tu peux te connecter.");
-}
-
-async function showPlayer(user){
- currentUser=user;
- document.getElementById("auth").classList.add("hidden");
- document.getElementById("player").classList.remove("hidden");
- document.getElementById("logoutButton").classList.remove("hidden");
- document.getElementById("playerName").textContent =
-  user.user_metadata?.username || "Joueur";
-
- await refreshWallet();
- await checkAdmin();
-}
-
-async function refreshWallet(){
- if(!currentUser)return;
-
- const {data,error}=await db.from("wallets")
-  .select("balance")
-  .eq("owner_user_id",currentUser.id)
-  .maybeSingle();
-
- if(error){
-  message("Lecture du portefeuille impossible : "+error.message);
-  return;
- }
-
- document.getElementById("balance").textContent=data?.balance ?? 0;
-}
-
-async function checkAdmin(){
- const {data,error}=await db.from("admin_users")
-  .select("user_id")
-  .eq("user_id",currentUser.id)
-  .maybeSingle();
-
- if(error){
-  message("Espace joueur connecté. Vérification administrateur impossible : "+error.message);
-  return;
- }
-
- if(data){
-  document.getElementById("admin").classList.remove("hidden");
-  message("Connexion administrateur réussie.");
-  await loadAdminData();
- }else{
-  message("Ton espace joueur est connecté.");
- }
-}
-
-async function countRows(table,elementId){
- const {count,error}=await db.from(table)
-  .select("*",{count:"exact",head:true});
-
- const el=document.getElementById(elementId);
- if(error){
-  el.textContent="Indisponible";
-  el.title=error.message;
- }else{
-  el.textContent=count ?? 0;
- }
-}
-
-async function loadAdminData(){
- if(!currentUser)return;
-
- message("Actualisation du tableau de bord...");
- await Promise.all([
-  countRows("players","statPlayers"),
-  countRows("questions","statQuestions"),
-  countRows("gift_events","statGifts"),
-  countRows("wallet_transactions","statTransactions"),
-  loadGames()
- ]);
-
- await loadPlayers();
- message("Tableau de bord actualisé.");
-}
-
-async function loadGames(){
- const select=document.getElementById("gameSelect");
- select.innerHTML="<option value=''>Chargement...</option>";
-
- const {data,error}=await db.from("games")
-  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
-  .order("name",{ascending:true});
-
- if(error){
-  select.innerHTML="<option value=''>Erreur de chargement</option>";
-  message("Impossible de charger les parties : "+error.message);
-  return;
- }
-
- if(!data || data.length===0){
-  select.innerHTML="<option value=''>Aucune partie trouvée</option>";
-  selectedGame=null;
-  return;
- }
-
- select.innerHTML="<option value=''>Choisir une partie</option>";
-
- data.forEach(game=>{
-  const option=document.createElement("option");
-  option.value=game.id;
-  option.textContent=game.name || "Partie sans nom";
-  select.appendChild(option);
- });
-
- if(selectedGame && data.some(g=>g.id===selectedGame.id)){
-  select.value=selectedGame.id;
-  selectedGame=data.find(g=>g.id===selectedGame.id);
- }else{
-  selectedGame=null;
- }
-
- if(selectedGame){
-  await onGameSelected();
- }else{
-  document.getElementById("gameState").textContent="Choisis une partie.";
-  document.getElementById("questionsList").textContent="Aucune partie sélectionnée.";
-  updateQuestionButtons();
- }
-}
-
-async function onGameSelected(){
- const id=document.getElementById("gameSelect").value;
-
- selectedGame=null;
- selectedQuestion=null;
- questionIsRevealed=false;
- updateQuestionButtons();
- document.getElementById("selectedQuestion").innerHTML="<p>Aucune question sélectionnée.</p>";
-
- if(!id){
-  document.getElementById("gameState").textContent="Aucune partie sélectionnée.";
-  document.getElementById("questionsList").textContent="Sélectionne une partie.";
-  return;
- }
-
- const {data,error}=await db.from("games")
-  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
-  .eq("id",id)
-  .single();
-
- if(error){
-  message("Impossible de lire cette partie : "+error.message);
-  return;
- }
-
- selectedGame=data;
- await loadGameState();
- await loadQuestions();
-}
-
-async function loadGameState(){
- const stateBox=document.getElementById("gameState");
-
- if(!selectedGame){
-  stateBox.textContent="Sélectionne une partie.";
-  updateQuestionButtons();
-  message("Aucune partie sélectionnée.");
-  return;
- }
-
- stateBox.textContent="Actualisation de l'état de la partie...";
-
- try{
-  const {data,error}=await db.from("games")
-   .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
-   .eq("id",selectedGame.id)
-   .single();
-
-  if(error) throw error;
-  if(!data) throw new Error("La partie est introuvable.");
-
-  selectedGame=data;
-  questionIsRevealed=!!data.reveal_answer;
-  updateQuestionButtons();
-
-  stateBox.innerHTML=
-   "<p><strong>"+escapeHTML(data.name || "Partie")+"</strong></p>"+
-   "<p>Statut : "+escapeHTML(data.status || "non défini")+"</p>"+
-   "<p>Chronomètre : "+Number(data.seconds_remaining ?? 0)+" secondes</p>"+
-   "<p>"+(data.current_question_id ? "Une question est sélectionnée." : "Aucune question sélectionnée.")+"</p>"+
-   "<p>"+(data.reveal_answer ? "Réponse affichée" : "Réponse masquée")+"</p>";
-
-  message("État de la partie actualisé.");
- }catch(error){
-  stateBox.textContent="Erreur lors de l'actualisation : "+(error.message || String(error));
-  message("Échec de l'actualisation : "+(error.message || String(error)));
- }
-}
-
-
-
-
-async function loadQuestions(){
- const container=document.getElementById("questionsList");
-
- if(!selectedGame){
-  container.textContent="Sélectionne d'abord une partie.";
-  return;
- }
-
- container.textContent="Chargement des questions...";
-
- const {data,error}=await db.from("questions")
-  .select("id,game_id,category,difficulty,question_text,options,correct_option,points,explanation")
-  .eq("game_id",selectedGame.id)
-  .order("created_at",{ascending:true})
-  .limit(200);
-
- if(error){
-  container.textContent="Impossible de charger les questions : "+error.message;
-  return;
- }
-
- if(!data || data.length===0){
-  container.textContent="Aucune question enregistrée pour cette partie.";
-  return;
- }
-
- container.innerHTML="";
-
- data.forEach((q,index)=>{
-  const item=document.createElement("div");
-  item.className="question-item";
-
-  const title=document.createElement("strong");
-  title.textContent="Question "+(index+1);
-  item.appendChild(title);
-
-  const info=document.createElement("p");
-  info.textContent=(q.category || "Sans catégorie")+" · "+
-   (q.difficulty || "Difficulté non précisée")+" · "+
-   Number(q.points || 0)+" points";
-  item.appendChild(info);
-
-  const questionText=document.createElement("p");
-  questionText.textContent=q.question_text || "";
-  item.appendChild(questionText);
-
-  const button=document.createElement("button");
-  button.className="secondary";
-  button.textContent="Sélectionner cette question";
-  button.onclick=()=>selectQuestion(q);
-  item.appendChild(button);
-
-  container.appendChild(item);
- });
-}
-
-function selectQuestion(q){
- selectedQuestion=q;
-
- const box=document.getElementById("selectedQuestion");
- box.innerHTML="";
-
- const title=document.createElement("h3");
- title.textContent="Question choisie";
- box.appendChild(title);
-
- const category=document.createElement("p");
- category.textContent=(q.category || "Sans catégorie")+" · "+
-  (q.difficulty || "Difficulté non précisée")+" · "+
-  Number(q.points || 0)+" points";
- box.appendChild(category);
-
- const question=document.createElement("div");
- question.className="game-question";
- question.textContent=q.question_text || "";
- box.appendChild(question);
-
- let options=q.options;
- if(typeof options==="string"){
-  try{options=JSON.parse(options);}catch(e){options=[];}
- }
- if(!Array.isArray(options))options=[];
-
- options.forEach((option,index)=>{
-  const choice=document.createElement("div");
-  choice.className="choice";
-  choice.textContent=String.fromCharCode(65+index)+". "+option;
-  box.appendChild(choice);
- });
-
- const info=document.createElement("p");
- info.className="small";
- info.textContent="La bonne réponse restera masquée à l'écran public jusqu'à sa révélation.";
- box.appendChild(info);
-
- updateQuestionButtons();
- message("Question sélectionnée. Tu peux la lancer.");
-}
-
-function updateQuestionButtons(){
- const gameId=selectedGame ? String(selectedGame.id ?? "absent") : "absent";
- const currentId=selectedGame ? String(selectedGame.current_question_id ?? "absent") : "absent";
- const selectedId=selectedQuestion ? String(selectedQuestion.id ?? "absent") : "absent";
-
- const same=!!(selectedGame && selectedQuestion &&
-  currentId!=="absent" && selectedId!=="absent" && currentId===selectedId);
-
- const revealed=!!(selectedGame && selectedGame.reveal_answer);
-
- document.getElementById("launchButton").disabled=!selectedGame || !selectedQuestion;
- document.getElementById("revealButton").disabled=!same || revealed;
-
- const diagnostic=document.getElementById("questionDiagnostic");
- if(diagnostic){
-  diagnostic.textContent="Partie : "+gameId+
-   " | Question lancée : "+currentId+
-   " | Question choisie : "+selectedId+
-   " | Identifiants identiques : "+(same ? "OUI" : "NON")+
-   " | Réponse révélée : "+(revealed ? "OUI" : "NON");
- }
-}
-
-async function launchQuestion(){
- if(!selectedGame || !selectedQuestion){
-  message("Choisis une partie et une question avant de lancer.");
-  return;
- }
-
- message("Lancement de la question...");
-
- const {data,error}=await db.from("games")
-  .update({
-   current_question_id:selectedQuestion.id,
-   seconds_remaining:20,
-   reveal_answer:false
-  })
-  .eq("id",selectedGame.id)
-  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
-  .single();
-
- if(error){
-  message("La question n'a pas pu être lancée : "+error.message);
-  return;
- }
-
- selectedGame=data;
- questionIsRevealed=false;
- updateQuestionButtons();
- await loadGameState();
- message("Question lancée. La bonne réponse est masquée.");
-}
-
-async function revealAnswer(){
- if(!selectedGame || !selectedQuestion){
-  message("Sélectionne et lance une question avant de révéler la réponse.");
-  return;
- }
-
- const isCurrentQuestion=
-  String(selectedGame.current_question_id)===String(selectedQuestion.id);
-
- if(!isCurrentQuestion){
-  message("Lance d'abord cette question.");
-  return;
- }
-
- if(selectedGame.reveal_answer){
-  message("La bonne réponse a déjà été révélée.");
-  updateQuestionButtons();
-  return;
- }
-
- message("Révélation de la réponse...");
-
- const {data,error}=await db.from("games")
-  .update({reveal_answer:true})
-  .eq("id",selectedGame.id)
-  .select("id,name,status,current_question_id,seconds_remaining,reveal_answer")
-  .single();
-
- if(error){
-  message("Impossible de révéler la réponse : "+error.message);
-  return;
- }
-
- selectedGame=data;
- questionIsRevealed=true;
-
- let options=selectedQuestion.options;
- if(typeof options==="string"){
-  try{options=JSON.parse(options);}catch(e){options=[];}
- }
- if(!Array.isArray(options))options=[];
-
- const correctIndex=Number(selectedQuestion.correct_option);
- const correctText=options[correctIndex] ?? "Réponse non disponible";
-
- const box=document.getElementById("selectedQuestion");
- const answer=document.createElement("p");
- answer.className="correct-answer";
- answer.textContent="Bonne réponse : "+String.fromCharCode(65+correctIndex)+". "+correctText;
- box.appendChild(answer);
-
- if(selectedQuestion.explanation){
-  const explanation=document.createElement("p");
-  explanation.textContent="Explication : "+selectedQuestion.explanation;
-  box.appendChild(explanation);
- }
-
- updateQuestionButtons();
- await loadGameState();
- message("Bonne réponse révélée.");
-}
-
-async function loadPlayers(){
- const container=document.getElementById("playersList");
- container.textContent="Chargement...";
-
- const {data,error}=await db.from("players")
-  .select("display_name,score,is_active")
-  .order("score",{ascending:false})
-  .limit(50);
-
- if(error){
-  container.textContent="Impossible de charger les joueurs : "+error.message;
-  return;
- }
-
- if(!data || data.length===0){
-  container.textContent="Aucun joueur enregistré pour le moment.";
-  return;
- }
-
- const table=document.createElement("table");
- const head=document.createElement("thead");
- head.innerHTML="<tr><th>Joueur</th><th>Score</th><th>Statut</th></tr>";
- table.appendChild(head);
-
- const body=document.createElement("tbody");
-
- data.forEach(player=>{
-  const row=document.createElement("tr");
-  [player.display_name || "Sans pseudo",Number(player.score || 0),
-   player.is_active ? "Actif" : "Inactif"].forEach(value=>{
-   const cell=document.createElement("td");
-   cell.textContent=value;
-   row.appendChild(cell);
-  });
-  body.appendChild(row);
- });
-
- table.appendChild(body);
- container.innerHTML="";
- container.appendChild(table);
-}
-
-function escapeHTML(value){
- return String(value).replace(/[&<>"']/g,char=>({
-  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
- }[char]));
-}
-
-async function logout(){
- await db.auth.signOut();
- currentUser=null;
- selectedGame=null;
- selectedQuestion=null;
- questionIsRevealed=false;
-
- ["player","admin","logoutButton"].forEach(id=>{
-  document.getElementById(id).classList.add("hidden");
- });
-
- document.getElementById("auth").classList.remove("hidden");
- showLogin();
- updateQuestionButtons();
- message("Tu es déconnecté.");
-}
-
-db.auth.onAuthStateChange(async(event,session)=>{
- if(event==="PASSWORD_RECOVERY"){
-  document.getElementById("auth").classList.remove("hidden");
-  document.getElementById("player").classList.add("hidden");
-  document.getElementById("admin").classList.add("hidden");
-  document.getElementById("logoutButton").classList.add("hidden");
-  hideAllForms();
-  document.getElementById("newPassword").classList.remove("hidden");
-  message("Choisis ton nouveau mot de passe.");
- }
-});
-
-db.auth.getSession().then(({data})=>{
- if(data.session){
-  showPlayer(data.session.user);
- }
-});
-</script>
-</body>
-</html>
+-- GRAND QUIZ DES CARAÏBES — base de données (nouvelles tables préfixées gq_, rien n'est supprimé)
+-- 1) Supabase > SQL Editor > colle tout ce fichier > Run
+-- 2) Puis, dans une nouvelle requête, donne-toi le rôle organisateur (remplace l'e-mail) :
+--    insert into gq_admins select id from auth.users where email = 'TON_EMAIL';
+
+create table gq_admins(user_id uuid primary key references auth.users on delete cascade);
+create table gq_profiles(user_id uuid primary key references auth.users on delete cascade, display_name text not null, score int not null default 0);
+create table gq_wallets(user_id uuid primary key references auth.users on delete cascade, balance int not null default 0);
+create table gq_transactions(id bigint generated always as identity primary key, user_id uuid not null references auth.users on delete cascade, amount int not null, reason text, created_at timestamptz default now());
+create table gq_games(id uuid primary key default gen_random_uuid(), name text not null, status text not null default 'draft' check (status in ('draft','live','finished')), current_question_id uuid, current_payload jsonb, ends_at timestamptz, reveal boolean not null default false, correct_option int, created_at timestamptz default now());
+create table gq_questions(id uuid primary key default gen_random_uuid(), game_id uuid not null references gq_games on delete cascade, category text, question_text text not null, options jsonb not null, correct_option int not null check (correct_option between 0 and 3), points int not null default 10, created_at timestamptz default now());
+create table gq_answers(question_id uuid not null references gq_questions on delete cascade, game_id uuid not null references gq_games on delete cascade, user_id uuid not null references auth.users on delete cascade, choice int not null check (choice between 0 and 3), is_correct boolean, primary key(question_id, user_id));
+
+create function gq_is_admin() returns boolean language sql security definer stable set search_path = public as
+$$ select exists(select 1 from gq_admins where user_id = auth.uid()) $$;
+
+create function gq_new_user() returns trigger language plpgsql security definer set search_path = public as
+$$ begin
+  insert into gq_profiles(user_id, display_name) values (new.id, coalesce(new.raw_user_meta_data->>'username', 'Joueur'));
+  insert into gq_wallets(user_id) values (new.id);
+  return new;
+end $$;
+create trigger gq_on_signup after insert on auth.users for each row execute function gq_new_user();
+
+-- comptes déjà existants
+insert into gq_profiles(user_id, display_name) select id, coalesce(raw_user_meta_data->>'username', 'Joueur') from auth.users on conflict do nothing;
+insert into gq_wallets(user_id) select id from auth.users on conflict do nothing;
+
+alter table gq_admins enable row level security;
+alter table gq_profiles enable row level security;
+alter table gq_wallets enable row level security;
+alter table gq_transactions enable row level security;
+alter table gq_games enable row level security;
+alter table gq_questions enable row level security;
+alter table gq_answers enable row level security;
+
+create policy "admins_self" on gq_admins for select to authenticated using (user_id = auth.uid());
+create policy "profiles_read" on gq_profiles for select to authenticated using (true);
+create policy "wallet_own" on gq_wallets for select to authenticated using (user_id = auth.uid());
+create policy "tx_own" on gq_transactions for select to authenticated using (user_id = auth.uid() or gq_is_admin());
+create policy "games_read" on gq_games for select to authenticated using (status <> 'draft' or gq_is_admin());
+create policy "games_admin" on gq_games for all to authenticated using (gq_is_admin()) with check (gq_is_admin());
+create policy "questions_admin" on gq_questions for all to authenticated using (gq_is_admin()) with check (gq_is_admin());
+create policy "answers_read" on gq_answers for select to authenticated using (user_id = auth.uid() or gq_is_admin());
+
+create function gq_now() returns timestamptz language sql stable as $$ select now() $$;
+
+-- L'organisateur lance une question : les joueurs reçoivent le texte et les choix, jamais la bonne réponse.
+create function gq_launch(p_question uuid, p_seconds int default 20) returns void language plpgsql security definer set search_path = public as
+$$ declare q gq_questions;
+begin
+  if not gq_is_admin() then raise exception 'Réservé à l''organisateur'; end if;
+  select * into q from gq_questions where id = p_question;
+  if not found then raise exception 'Question introuvable'; end if;
+  update gq_games set status = 'live', current_question_id = q.id,
+    current_payload = jsonb_build_object('id', q.id, 'text', q.question_text, 'options', q.options, 'category', q.category, 'points', q.points),
+    ends_at = now() + make_interval(secs => p_seconds), reveal = false, correct_option = null
+  where id = q.game_id;
+end $$;
+
+-- Un joueur répond (une seule fois, avant la fin du chrono).
+create function gq_answer(p_game uuid, p_choice int) returns void language plpgsql security definer set search_path = public as
+$$ declare g gq_games;
+begin
+  select * into g from gq_games where id = p_game;
+  if not found or g.status <> 'live' or g.current_question_id is null then raise exception 'Aucune question en cours'; end if;
+  if g.reveal or now() > g.ends_at then raise exception 'Temps écoulé'; end if;
+  insert into gq_answers(question_id, game_id, user_id, choice) values (g.current_question_id, p_game, auth.uid(), p_choice);
+exception when unique_violation then raise exception 'Tu as déjà répondu';
+end $$;
+
+-- L'organisateur révèle la réponse : les bonnes réponses gagnent les pièces et les points.
+create function gq_reveal(p_game uuid) returns void language plpgsql security definer set search_path = public as
+$$ declare g gq_games; q gq_questions;
+begin
+  if not gq_is_admin() then raise exception 'Réservé à l''organisateur'; end if;
+  select * into g from gq_games where id = p_game for update;
+  if g.current_question_id is null then raise exception 'Aucune question lancée'; end if;
+  if g.reveal then return; end if;
+  select * into q from gq_questions where id = g.current_question_id;
+  update gq_answers set is_correct = (choice = q.correct_option) where question_id = q.id;
+  insert into gq_transactions(user_id, amount, reason) select user_id, q.points, 'Bonne réponse' from gq_answers where question_id = q.id and is_correct;
+  update gq_wallets w set balance = w.balance + q.points from gq_answers a where a.question_id = q.id and a.is_correct and a.user_id = w.user_id;
+  update gq_profiles p set score = p.score + q.points from gq_answers a where a.question_id = q.id and a.is_correct and a.user_id = p.user_id;
+  update gq_games set reveal = true, correct_option = q.correct_option where id = p_game;
+end $$;
