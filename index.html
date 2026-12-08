@@ -402,7 +402,7 @@ async function loadGameState(){
  if(!selectedGame){
   stateBox.textContent="Sélectionne une partie.";
   updateQuestionButtons();
-  showMessage("Aucune partie sélectionnée.");
+  message("Aucune partie sélectionnée.");
   return;
  }
 
@@ -428,10 +428,10 @@ async function loadGameState(){
    "<p>"+(data.current_question_id ? "Une question est sélectionnée." : "Aucune question sélectionnée.")+"</p>"+
    "<p>"+(data.reveal_answer ? "Réponse affichée" : "Réponse masquée")+"</p>";
 
-  showMessage("État de la partie actualisé.");
+  message("État de la partie actualisé.");
  }catch(error){
   stateBox.textContent="Erreur lors de l'actualisation : "+(error.message || String(error));
-  showMessage("Échec de l'actualisation : "+(error.message || String(error)));
+  message("Échec de l'actualisation : "+(error.message || String(error)));
  }
 }
 
