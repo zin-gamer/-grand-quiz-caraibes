@@ -1,86 +1,269 @@
--- GRAND QUIZ DES CARAÏBES — base de données (nouvelles tables préfixées gq_, rien n'est supprimé)
--- 1) Supabase > SQL Editor > colle tout ce fichier > Run
--- 2) Puis, dans une nouvelle requête, donne-toi le rôle organisateur (remplace l'e-mail) :
---    insert into gq_admins select id from auth.users where email = 'TON_EMAIL';
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Le Grand Quiz des Caraïbes</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:#06222e;color:#f4f1e6;font-family:Georgia,"Times New Roman",serif}
+main{max-width:640px;margin:0 auto}
+h1{text-align:center;color:#ffc857;font-size:26px;margin:14px 0}
+h2,h3{color:#ffc857;margin:6px 0}
+.ad{color:#3fd6c8}
+p{color:#c5d6d9;line-height:1.5;margin:6px 0}
+.s{font-size:13px}
+input,select,button{width:100%;padding:13px;margin:6px 0;border-radius:10px;font:16px Arial,sans-serif}
+input,select{background:#06222e;border:1px solid #2f6068;color:#fff}
+button{border:0;background:#ffc857;color:#06222e;font-weight:bold;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #3fd6c8}
+.alt{background:#3fd6c8}.dk{background:#24505a;color:#fff}
+.hidden{display:none!important}
+.card{background:#0b3342;border:1px solid #2f6068;border-radius:14px;padding:14px;margin:14px 0}
+.bal{font-size:40px;color:#ffc857;text-align:center;font-weight:bold}
+.gq{font-size:21px;font-weight:bold;margin:8px 0}
+.ch{display:block;width:100%;text-align:left;padding:13px;margin:7px 0;border-radius:10px;background:#06222e;border:1px solid #2f6068;color:#fff;font:16px Arial,sans-serif}
+button.ch{cursor:pointer;font-weight:normal}
+.ok{background:#1f7a4d;border-color:#3fd6c8}.me{border:2px solid #ffc857}
+.row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #2f6068}
+.qi{border-bottom:1px solid #2f6068;padding:10px 0}
+#msg{padding:12px;background:#0b3342;border-radius:10px;overflow-wrap:anywhere;font-family:Arial,sans-serif}
+</style>
+</head>
+<body>
+<main>
+<h1>Le Grand Quiz des Caraïbes</h1>
 
-create table gq_admins(user_id uuid primary key references auth.users on delete cascade);
-create table gq_profiles(user_id uuid primary key references auth.users on delete cascade, display_name text not null, score int not null default 0);
-create table gq_wallets(user_id uuid primary key references auth.users on delete cascade, balance int not null default 0);
-create table gq_transactions(id bigint generated always as identity primary key, user_id uuid not null references auth.users on delete cascade, amount int not null, reason text, created_at timestamptz default now());
-create table gq_games(id uuid primary key default gen_random_uuid(), name text not null, status text not null default 'draft' check (status in ('draft','live','finished')), current_question_id uuid, current_payload jsonb, ends_at timestamptz, reveal boolean not null default false, correct_option int, created_at timestamptz default now());
-create table gq_questions(id uuid primary key default gen_random_uuid(), game_id uuid not null references gq_games on delete cascade, category text, question_text text not null, options jsonb not null, correct_option int not null check (correct_option between 0 and 3), points int not null default 10, created_at timestamptz default now());
-create table gq_answers(question_id uuid not null references gq_questions on delete cascade, game_id uuid not null references gq_games on delete cascade, user_id uuid not null references auth.users on delete cascade, choice int not null check (choice between 0 and 3), is_correct boolean, primary key(question_id, user_id));
+<section id="auth">
+ <div id="f-login"><h2>Se connecter</h2>
+  <input id="le" type="email" placeholder="Adresse e-mail" autocomplete="email">
+  <input id="lp" type="password" placeholder="Mot de passe" autocomplete="current-password">
+  <button onclick="login()">Se connecter</button>
+  <button class="dk" onclick="form('signup')">Créer un compte</button>
+  <button class="dk" onclick="form('reset')">Mot de passe oublié</button></div>
+ <div id="f-signup" class="hidden"><h2>Créer un compte</h2>
+  <input id="su" placeholder="Nom de joueur">
+  <input id="se" type="email" placeholder="Adresse e-mail" autocomplete="email">
+  <input id="sp" type="password" placeholder="Mot de passe (8 caractères minimum)" autocomplete="new-password">
+  <button onclick="createAccount()">Créer mon compte</button>
+  <button class="dk" onclick="form('login')">Retour</button></div>
+ <div id="f-reset" class="hidden"><h2>Récupérer mon mot de passe</h2>
+  <input id="re" type="email" placeholder="Adresse e-mail">
+  <button onclick="resetMail()">Envoyer le lien</button>
+  <button class="dk" onclick="form('login')">Retour</button></div>
+ <div id="f-newpass" class="hidden"><h2>Nouveau mot de passe</h2>
+  <input id="np" type="password" placeholder="Nouveau mot de passe" autocomplete="new-password">
+  <input id="nc" type="password" placeholder="Confirmer le mot de passe" autocomplete="new-password">
+  <button onclick="saveNew()">Enregistrer le mot de passe</button></div>
+</section>
 
-create function gq_is_admin() returns boolean language sql security definer stable set search_path = public as
-$$ select exists(select 1 from gq_admins where user_id = auth.uid()) $$;
+<section id="app" class="hidden">
+ <h2>Bienvenue <span id="who"></span> !</h2>
+ <div class="bal"><span id="bal">0</span> 🪙</div>
+ <div class="card"><h3>Partie en cours</h3><div id="lives"></div><div id="play"></div></div>
+ <div class="card"><h3>Classement</h3><div id="board"></div></div>
 
-create function gq_new_user() returns trigger language plpgsql security definer set search_path = public as
-$$ begin
-  insert into gq_profiles(user_id, display_name) values (new.id, coalesce(new.raw_user_meta_data->>'username', 'Joueur'));
-  insert into gq_wallets(user_id) values (new.id);
-  return new;
-end $$;
-create trigger gq_on_signup after insert on auth.users for each row execute function gq_new_user();
+ <section id="admin" class="hidden">
+  <h2 class="ad">Espace organisateur</h2>
+  <div class="card"><h3>Partie</h3>
+   <select id="ag" onchange="qs()"></select>
+   <input id="gn" placeholder="Nom de la nouvelle partie">
+   <button onclick="newGame()">Créer la partie</button>
+   <button class="dk" onclick="endGame()">Terminer la partie choisie</button></div>
+  <div class="card"><h3>Ajouter une question</h3>
+   <input id="qk" placeholder="Catégorie (ex. Géographie)">
+   <input id="qt" placeholder="Question">
+   <input id="o0" placeholder="Réponse A"><input id="o1" placeholder="Réponse B">
+   <input id="o2" placeholder="Réponse C"><input id="o3" placeholder="Réponse D">
+   <select id="qc"><option value="0">Bonne réponse : A</option><option value="1">Bonne réponse : B</option><option value="2">Bonne réponse : C</option><option value="3">Bonne réponse : D</option></select>
+   <input id="qp" type="number" min="1" value="10" placeholder="Points">
+   <button onclick="addQ()">Ajouter la question</button></div>
+  <div class="card"><h3>Questions de la partie</h3><div id="qs"></div>
+   <button class="alt" onclick="reveal()">Révéler la bonne réponse</button></div>
+ </section>
+</section>
 
--- comptes déjà existants
-insert into gq_profiles(user_id, display_name) select id, coalesce(raw_user_meta_data->>'username', 'Joueur') from auth.users on conflict do nothing;
-insert into gq_wallets(user_id) select id from auth.users on conflict do nothing;
+<button id="out" class="dk hidden" onclick="logout()">Se déconnecter</button>
+<p id="msg">Connecte-toi pour jouer.</p>
+</main>
 
-alter table gq_admins enable row level security;
-alter table gq_profiles enable row level security;
-alter table gq_wallets enable row level security;
-alter table gq_transactions enable row level security;
-alter table gq_games enable row level security;
-alter table gq_questions enable row level security;
-alter table gq_answers enable row level security;
+<script>
+const URL_DB="https://jcelfclrlsbcebllsxkc.supabase.co";
+const KEY="sb_publishable_ulLmCTfGf1ZMMMFyCnsZwg_7hueVh-f";
+const SITE="https://zin-gamer.github.io/-grand-quiz-caraibes/";
+const db=window.supabase.createClient(URL_DB,KEY);
+const $=id=>document.getElementById(id);
+const msg=t=>{$("msg").textContent=t};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const show=(ids,on)=>ids.forEach(i=>$(i).classList.toggle("hidden",!on));
+let user=null,offset=0,gameId=null,recovery=/type=recovery/.test(location.hash),poll=null,lastSig="",lastLives="",endsAt=0,n=0;
 
-create policy "admins_self" on gq_admins for select to authenticated using (user_id = auth.uid());
-create policy "profiles_read" on gq_profiles for select to authenticated using (true);
-create policy "wallet_own" on gq_wallets for select to authenticated using (user_id = auth.uid());
-create policy "tx_own" on gq_transactions for select to authenticated using (user_id = auth.uid() or gq_is_admin());
-create policy "games_read" on gq_games for select to authenticated using (status <> 'draft' or gq_is_admin());
-create policy "games_admin" on gq_games for all to authenticated using (gq_is_admin()) with check (gq_is_admin());
-create policy "questions_admin" on gq_questions for all to authenticated using (gq_is_admin()) with check (gq_is_admin());
-create policy "answers_read" on gq_answers for select to authenticated using (user_id = auth.uid() or gq_is_admin());
+function form(w){["login","signup","reset","newpass"].forEach(x=>$("f-"+x).classList.toggle("hidden",x!==w))}
 
-create function gq_now() returns timestamptz language sql stable as $$ select now() $$;
+async function createAccount(){
+ const u=$("su").value.trim(),e=$("se").value.trim(),p=$("sp").value;
+ if(!u||!e||p.length<8)return msg("Renseigne ton nom de joueur, ton e-mail et un mot de passe de 8 caractères minimum.");
+ const {data,error}=await db.auth.signUp({email:e,password:p,options:{data:{username:u},emailRedirectTo:SITE}});
+ if(error)return msg(error.message);
+ if(data.session)enter(data.user);else msg("Compte créé. Vérifie ta boîte e-mail pour confirmer ton inscription.");
+}
+async function login(){
+ const {data,error}=await db.auth.signInWithPassword({email:$("le").value.trim(),password:$("lp").value});
+ if(error)return msg(error.message);
+ enter(data.user);
+}
+async function resetMail(){
+ const e=$("re").value.trim();if(!e)return msg("Entre ton adresse e-mail.");
+ const {error}=await db.auth.resetPasswordForEmail(e,{redirectTo:SITE});
+ msg(error?error.message:"Lien envoyé. Vérifie aussi tes courriers indésirables.");
+}
+async function saveNew(){
+ const p=$("np").value;
+ if(p.length<8)return msg("Le mot de passe doit contenir au moins 8 caractères.");
+ if(p!==$("nc").value)return msg("Les deux mots de passe ne correspondent pas.");
+ const {error}=await db.auth.updateUser({password:p});
+ if(error)return msg(error.message);
+ recovery=false;await db.auth.signOut();form("login");msg("Mot de passe modifié. Tu peux te connecter.");
+}
 
--- L'organisateur lance une question : les joueurs reçoivent le texte et les choix, jamais la bonne réponse.
-create function gq_launch(p_question uuid, p_seconds int default 20) returns void language plpgsql security definer set search_path = public as
-$$ declare q gq_questions;
-begin
-  if not gq_is_admin() then raise exception 'Réservé à l''organisateur'; end if;
-  select * into q from gq_questions where id = p_question;
-  if not found then raise exception 'Question introuvable'; end if;
-  update gq_games set status = 'live', current_question_id = q.id,
-    current_payload = jsonb_build_object('id', q.id, 'text', q.question_text, 'options', q.options, 'category', q.category, 'points', q.points),
-    ends_at = now() + make_interval(secs => p_seconds), reveal = false, correct_option = null
-  where id = q.game_id;
-end $$;
+async function enter(u){
+ user=u;show(["auth"],false);show(["app","out"],true);
+ $("who").textContent=(u.user_metadata&&u.user_metadata.username)||"Joueur";
+ const t=await db.rpc("gq_now");if(t.data)offset=new Date(t.data).getTime()-Date.now();
+ await wallet();
+ const a=await db.from("gq_admins").select("user_id").eq("user_id",u.id).maybeSingle();
+ show(["admin"],!!a.data);
+ if(a.data)await games();
+ clearInterval(poll);poll=setInterval(tick,2000);tick();
+ msg("Connecté.");
+}
+async function logout(){
+ clearInterval(poll);await db.auth.signOut();
+ user=null;gameId=null;lastSig="";lastLives="";
+ show(["app","out","admin"],false);show(["auth"],true);form("login");msg("Tu es déconnecté.");
+}
+async function wallet(){
+ const {data,error}=await db.from("gq_wallets").select("balance").eq("user_id",user.id).maybeSingle();
+ if(error)return msg(error.message);
+ $("bal").textContent=data?data.balance:0;
+}
 
--- Un joueur répond (une seule fois, avant la fin du chrono).
-create function gq_answer(p_game uuid, p_choice int) returns void language plpgsql security definer set search_path = public as
-$$ declare g gq_games;
-begin
-  select * into g from gq_games where id = p_game;
-  if not found or g.status <> 'live' or g.current_question_id is null then raise exception 'Aucune question en cours'; end if;
-  if g.reveal or now() > g.ends_at then raise exception 'Temps écoulé'; end if;
-  insert into gq_answers(question_id, game_id, user_id, choice) values (g.current_question_id, p_game, auth.uid(), p_choice);
-exception when unique_violation then raise exception 'Tu as déjà répondu';
-end $$;
+/* ---------- Joueur ---------- */
+async function tick(){
+ if(!user)return;
+ const {data}=await db.from("gq_games").select("id,name").eq("status","live");
+ const list=data||[];
+ if(!gameId&&list.length===1)gameId=list[0].id;
+ const k=JSON.stringify(list)+gameId;
+ if(k!==lastLives){lastLives=k;
+  $("lives").innerHTML=list.length>1?list.map(g=>"<button class='alt' data-g='"+g.id+"'>"+(g.id===gameId?"▶ ":"")+esc(g.name)+"</button>").join(""):(list.length?"<p class='s'>Partie : "+esc(list[0].name)+"</p>":"<p>Aucune partie en cours pour le moment.</p>");}
+ if(gameId&&list.some(g=>g.id===gameId))await render();
+ else if(gameId){gameId=null;lastSig="";$("play").innerHTML="";}
+ if(n++%5===0)board();
+}
+$("lives").onclick=e=>{const b=e.target.closest("[data-g]");if(b){gameId=b.dataset.g;lastSig="";lastLives="";tick();}};
+$("play").onclick=e=>{const b=e.target.closest("[data-c]");if(b)answer(+b.dataset.c)};
 
--- L'organisateur révèle la réponse : les bonnes réponses gagnent les pièces et les points.
-create function gq_reveal(p_game uuid) returns void language plpgsql security definer set search_path = public as
-$$ declare g gq_games; q gq_questions;
-begin
-  if not gq_is_admin() then raise exception 'Réservé à l''organisateur'; end if;
-  select * into g from gq_games where id = p_game for update;
-  if g.current_question_id is null then raise exception 'Aucune question lancée'; end if;
-  if g.reveal then return; end if;
-  select * into q from gq_questions where id = g.current_question_id;
-  update gq_answers set is_correct = (choice = q.correct_option) where question_id = q.id;
-  insert into gq_transactions(user_id, amount, reason) select user_id, q.points, 'Bonne réponse' from gq_answers where question_id = q.id and is_correct;
-  update gq_wallets w set balance = w.balance + q.points from gq_answers a where a.question_id = q.id and a.is_correct and a.user_id = w.user_id;
-  update gq_profiles p set score = p.score + q.points from gq_answers a where a.question_id = q.id and a.is_correct and a.user_id = p.user_id;
-  update gq_games set reveal = true, correct_option = q.correct_option where id = p_game;
-end $$;
+async function render(){
+ const {data:g,error}=await db.from("gq_games").select("*").eq("id",gameId).single();
+ if(error)return msg(error.message);
+ const p=g.current_payload;
+ if(!p){if(lastSig!=="w"){lastSig="w";$("play").innerHTML="<p>En attente de la première question…</p>";}return;}
+ const {data:a}=await db.from("gq_answers").select("choice,is_correct").eq("question_id",p.id).maybeSingle();
+ endsAt=new Date(g.ends_at).getTime();
+ const open=!g.reveal&&endsAt>Date.now()+offset&&!a;
+ const sig=[p.id,g.reveal,a?a.choice:"-",open].join("|");
+ if(sig===lastSig)return;
+ lastSig=sig;
+ let h="<p class='s'>"+esc(p.category||"Question")+" · "+Number(p.points)+" pièces</p><div class='gq'>"+esc(p.text)+"</div>";
+ if(open)h+="<p>Temps restant : <b id='left'></b> s</p>";
+ p.options.forEach((o,i)=>{
+  const t="ABCD"[i]+". "+esc(o);
+  if(open)h+="<button class='ch' data-c='"+i+"'>"+t+"</button>";
+  else{let c="ch";if(g.reveal&&i===g.correct_option)c+=" ok";else if(a&&a.choice===i)c+=" me";h+="<div class='"+c+"'>"+t+"</div>";}
+ });
+ if(g.reveal)h+="<p>"+(a?(a.is_correct?"Bonne réponse, +"+Number(p.points)+" 🪙":"Mauvaise réponse."):"Tu n'as pas répondu.")+"</p>";
+ else if(a)h+="<p>Réponse enregistrée. Attends la révélation.</p>";
+ else if(!open)h+="<p>Temps écoulé.</p>";
+ $("play").innerHTML=h;
+ if(g.reveal)wallet();
+}
+setInterval(()=>{const e=$("left");if(e)e.textContent=Math.max(0,Math.ceil((endsAt-Date.now()-offset)/1000))},500);
+
+async function answer(c){
+ const {error}=await db.rpc("gq_answer",{p_game:gameId,p_choice:c});
+ msg(error?error.message:"Réponse enregistrée.");
+ lastSig="";render();
+}
+async function board(){
+ const {data}=await db.from("gq_profiles").select("display_name,score").order("score",{ascending:false}).limit(10);
+ $("board").innerHTML=(data||[]).map((p,i)=>"<div class='row'><span>"+(i+1)+". "+esc(p.display_name)+"</span><b>"+Number(p.score)+"</b></div>").join("")||"<p>Aucun joueur pour le moment.</p>";
+}
+
+/* ---------- Organisateur ---------- */
+async function games(){
+ const {data,error}=await db.from("gq_games").select("id,name,status").order("created_at",{ascending:false});
+ if(error)return msg(error.message);
+ const keep=$("ag").value,list=data||[];
+ $("ag").innerHTML=list.map(g=>"<option value='"+g.id+"'>"+esc(g.name)+" ("+g.status+")</option>").join("")||"<option value=''>Aucune partie</option>";
+ if(keep&&list.some(g=>g.id===keep))$("ag").value=keep;
+ await qs();
+}
+async function newGame(){
+ const t=$("gn").value.trim();if(!t)return msg("Donne un nom à la partie.");
+ const {error}=await db.from("gq_games").insert({name:t});
+ if(error)return msg(error.message);
+ $("gn").value="";await games();msg("Partie créée. Ajoute ses questions.");
+}
+async function endGame(){
+ const id=$("ag").value;if(!id)return msg("Choisis une partie.");
+ const {error}=await db.from("gq_games").update({status:"finished"}).eq("id",id);
+ msg(error?error.message:"Partie terminée.");await games();
+}
+async function addQ(){
+ const id=$("ag").value,t=$("qt").value.trim(),o=[0,1,2,3].map(i=>$("o"+i).value.trim());
+ if(!id)return msg("Crée ou choisis une partie d'abord.");
+ if(!t||o.some(x=>!x))return msg("Remplis la question et les 4 réponses.");
+ const {error}=await db.from("gq_questions").insert({game_id:id,category:$("qk").value.trim()||null,question_text:t,options:o,correct_option:+$("qc").value,points:Math.max(1,+$("qp").value||10)});
+ if(error)return msg(error.message);
+ ["qt","o0","o1","o2","o3"].forEach(i=>$(i).value="");msg("Question ajoutée.");qs();
+}
+async function qs(){
+ const id=$("ag").value;
+ if(!id){$("qs").innerHTML="<p>Crée ou choisis une partie.</p>";return;}
+ const [r1,r2]=await Promise.all([
+  db.from("gq_games").select("current_question_id,reveal").eq("id",id).single(),
+  db.from("gq_questions").select("*").eq("game_id",id).order("created_at")]);
+ if(r2.error){$("qs").innerHTML="<p>"+esc(r2.error.message)+"</p>";return;}
+ const g=r1.data||{},list=r2.data||[];
+ $("qs").innerHTML=list.map((x,i)=>"<div class='qi'><b>"+(i+1)+". "+esc(x.question_text)+"</b><p class='s'>"+
+  x.options.map((o,k)=>(k===x.correct_option?"✓ ":"")+"ABCD"[k]+". "+esc(o)).join(" · ")+" — "+Number(x.points)+" pts"+
+  (g.current_question_id===x.id?(g.reveal?" — réponse révélée":" — en cours"):"")+"</p>"+
+  "<button class='alt' data-l='"+x.id+"'>Lancer (20 secondes)</button><button class='dk' data-d='"+x.id+"'>Supprimer</button></div>").join("")||"<p>Aucune question. Ajoute-en une ci-dessus.</p>";
+}
+$("qs").onclick=async e=>{
+ const l=e.target.closest("[data-l]"),d=e.target.closest("[data-d]");
+ if(l){
+  const {error}=await db.rpc("gq_launch",{p_question:l.dataset.l,p_seconds:20});
+  msg(error?error.message:"Question lancée. Les joueurs la voient.");games();
+ }else if(d&&confirm("Supprimer cette question ?")){
+  const {error}=await db.from("gq_questions").delete().eq("id",d.dataset.d);
+  msg(error?error.message:"Question supprimée.");qs();
+ }
+};
+async function reveal(){
+ const id=$("ag").value;if(!id)return msg("Choisis une partie.");
+ const {error}=await db.rpc("gq_reveal",{p_game:id});
+ msg(error?error.message:"Réponse révélée. Les pièces sont distribuées.");qs();
+}
+
+/* ---------- Démarrage ---------- */
+db.auth.onAuthStateChange(ev=>{
+ if(ev==="PASSWORD_RECOVERY"){recovery=true;show(["app","out"],false);show(["auth"],true);form("newpass");msg("Choisis ton nouveau mot de passe.");}
+});
+if(recovery){form("newpass");msg("Choisis ton nouveau mot de passe.");}
+db.auth.getSession().then(({data})=>{if(data.session&&!recovery)enter(data.session.user)});
+</script>
+</body>
+</html>
