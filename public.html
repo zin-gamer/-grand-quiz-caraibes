@@ -260,6 +260,7 @@ async function loadPlayers(){
 
  const {data,error}=await db.from("players")
   .select("display_name,score,is_active")
+    .eq("game_id",currentGame.id)
   .order("score",{ascending:false})
   .limit(50);
 
